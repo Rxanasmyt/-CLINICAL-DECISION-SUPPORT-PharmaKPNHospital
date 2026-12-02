@@ -53,7 +53,7 @@ export default class App extends React.Component<any, any> {
     altCauses: [], altNote: '', crit: {}, critOpen: '', pharmSign: '', doctorSign: '',
     genPick: ['card', 'hosxp', 'alt', 'edu'], prev: {}, triggers: [], regOpen: false, savedFlash: false,
     rep: {medErr: '', medErrNo: '', hpvc: '', hpvcDate: '', rcaCat: [], rcaCause: '', rcaPlan: '', rcaOwner: ''},
-    regTab: 'ov', cqi: [], cqiEdit: null, importMsg: '',
+    regTab: 'dash', cqi: [], cqiEdit: null, importMsg: '',
     sev2: {type: '', serious: []}, stdA: {}, infoLog: [], intLog: [], ptcLog: [], infoNew: null, intNew: null, ptcDate: '', stdOpen: '', anonCsv: true, wlLog: [], wlMonth: '', wlDraft: null, pageK: 1, fitK: 1
   };
 
@@ -847,7 +847,7 @@ export default class App extends React.Component<any, any> {
         {id:'adr', code:'S-01', title:'ประเมินแพ้ยา', sub:'Timeline · Naranjo · WHO-UMC · Preventability พร้อมใบสรุป A4 และ HOSxp note', ref:'มาตรฐานข้อ 9', accent:'#7A5AA8', tint:'#EDE7F5', glyph:'ADR'},
         {id:'reg', code:'S-02', title:'ทะเบียน ADR และตัวชี้วัด', sub:'ตัวชี้วัดรายไตรมาส intensive monitoring การให้ข้อมูลด้านยา CQI และรายงานคณะกรรมการ PTC', ref:'มาตรฐานข้อ 3 และ 9', accent:'#0E3F3B', tint:'#E4EFEC', glyph:'KPI'},
         {id:'std', code:'S-03', title:'มาตรฐานความปลอดภัยด้านยา', sub:'ประเมินตนเองข้อ 3 และข้อ 9 ตามแบบประเมิน พ.ศ. 2570 พร้อมหลักฐานจากแอปและรายงานพิมพ์', ref:'แบบประเมิน สป. 2570', accent:'#A66A00', tint:'#FBF1DE', glyph:'STD'}
-      ].map(c => Object.assign({go: () => this.setState(c.id === 'reg' ? {mode: 'adr', regOpen: true, regTab: 'ov'} : {mode: c.id})}, c)),
+      ].map(c => Object.assign({go: () => this.setState(c.id === 'reg' ? {mode: 'adr', regOpen: true, regTab: 'dash'} : {mode: c.id})}, c)),
       appVersion: 'เวอร์ชัน ' + __APP_VERSION__ + ' · ปรับปรุงล่าสุด ' + (d => ['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'][d.getMonth()] + ' ' + (d.getFullYear() + 543))(new Date(__BUILD_DATE__)),
       hospitalName: this.props.hospitalName || 'โรงพยาบาลกรงปินัง',
       deptName: this.props.deptName || 'กลุ่มงานเภสัชกรรมและคุ้มครองผู้บริโภค',
@@ -1699,11 +1699,14 @@ export default class App extends React.Component<any, any> {
     v.sheetRca = pv.k === 'prev' && (rep.rcaCause || rep.rcaPlan)
       ? [(rep.rcaCat || []).length ? '[' + rep.rcaCat.join(', ') + ']' : '', rep.rcaCause ? 'สาเหตุ: ' + rep.rcaCause : '', rep.rcaPlan ? 'แผนแก้ไข: ' + rep.rcaPlan : '', rep.rcaOwner ? 'ผู้รับผิดชอบ: ' + rep.rcaOwner : ''].filter(Boolean).join(' · ') : '';
     v.hasSheetRca = !!v.sheetRca;
-    v.regTabs = [['ov', 'ภาพรวม'], ['wl', 'ภาระงาน / Med error / คลังยา'], ['trend', 'แนวโน้มรายไตรมาส'], ['intensive', 'Intensive monitoring'], ['info', 'การให้ข้อมูลด้านยา'], ['cqi', 'CQI / R2R'], ['data', 'สำรอง / PDPA']].map(([k, l]) => {
-      const on = (st.regTab || 'ov') === k;
+    v.regTabs = [['dash', 'แดชบอร์ด'], ['ov', 'ภาพรวม'], ['wl', 'ภาระงาน / Med error / คลังยา'], ['trend', 'แนวโน้มรายไตรมาส'], ['intensive', 'Intensive monitoring'], ['info', 'การให้ข้อมูลด้านยา'], ['cqi', 'CQI / R2R'], ['data', 'สำรอง / PDPA']].map(([k, l]) => {
+      const on = (st.regTab || 'dash') === k;
       return {lab: l, go: () => this.setState({regTab: k, importMsg: ''}), fg: on ? '#16211F' : '#6B7B77', bg: on ? '#FFFFFF' : 'transparent', fw: on ? '600' : '500', sh: on ? '0 1px 3px rgba(22,33,31,.12)' : 'none'};
     });
-    v.regIsOv = (st.regTab || 'ov') === 'ov';
+    v.regIsDash = (st.regTab || 'dash') === 'dash';
+    v.dashSums = st.regOpen && v.regIsDash ? this.loadCases().map(c => c.sum).filter(Boolean) : [];
+    v.openCasesFromDash = () => this.setState({regOpen: false, caseListOpen: true, caseListFlag: 'all'});
+    v.regIsOv = st.regTab === 'ov';
     v.regIsTrend = st.regTab === 'trend';
     v.regIsCqi = st.regTab === 'cqi';
     v.regIsData = st.regTab === 'data';

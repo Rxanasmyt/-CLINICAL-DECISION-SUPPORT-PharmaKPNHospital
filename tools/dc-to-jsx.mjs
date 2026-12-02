@@ -22,6 +22,12 @@ let html = lines.slice(s, e).join('\n');
   if (mi < 0) throw new Error('main not found');
   html = html.slice(0, me) + '\n<sc-if value="{{ isGuide }}"><GuidelineLibrary></GuidelineLibrary></sc-if>\n' + html.slice(me);
 }
+// แดชบอร์ด ADR: แท็บแรกของทะเบียน (src/ui/AdrDashboard.tsx)
+{
+  const a = html.indexOf('<sc-if value="{{ regIsOv }}"');
+  if (a < 0) throw new Error('regIsOv block not found');
+  html = html.slice(0, a) + '<sc-if value="{{ regIsDash }}"><AdrDashboard></AdrDashboard></sc-if>\n' + html.slice(a);
+}
 // งานค้างวันนี้: แทรกก่อนส่วน "01 คำนวณขนาดยา" ในหน้าแรก
 {
   const h = html.indexOf('>คำนวณขนาดยา</h2>');
@@ -149,6 +155,7 @@ if (!body.includes(MARK)) throw new Error('marker not found');
 body = body.replace(MARK, MARK + '<SyncBadge /><SecurityBadge />');
 body = body.replace('<GuidelineLibrary></GuidelineLibrary>', '<GuidelineLibrary goCalc={v.goTbCalc} />');
 body = body.replace('<TodoBoard></TodoBoard>', '<TodoBoard todos={v.todos} openCases={v.openCasesFlag} openIntensive={v.openIntensive} />');
+body = body.replace('<AdrDashboard></AdrDashboard>', '<AdrDashboard sums={v.dashSums} onOpenCases={v.openCasesFromDash} />');
 body = body.replace('<CaseShelf></CaseShelf>', '<CaseShelf cases={v.caseData} open={v.openCaseList} onOpen={v.openCase} />');
 // ตราแอป + ตรา รพ. ในส่วนหัวและหน้าแรก (แทนรูปโลโก้เดี่ยวของต้นแบบ)
 const swap = (re, jsx) => { if (!re.test(body)) throw new Error('logo marker not found: ' + re); body = body.replace(re, jsx); };
@@ -160,7 +167,7 @@ const out = `// สร้างอัตโนมัติจาก ${srcFile.sp
 // @ts-nocheck
 import { Fragment } from 'react';
 import { fx, K } from './runtime';
-import { SyncBadge, BrandMark, HeroMark } from './Chrome';\nimport { SecurityBadge } from './Security';\nimport { CaseShelf, TodoBoard } from './CaseList';\nimport { GuidelineLibrary } from './Guidelines';
+import { SyncBadge, BrandMark, HeroMark } from './Chrome';\nimport { SecurityBadge } from './Security';\nimport { CaseShelf, TodoBoard } from './CaseList';\nimport { GuidelineLibrary } from './Guidelines';\nimport { AdrDashboard } from './AdrDashboard';
 
 export function View({ v }: { v: any }) {
   return (<>${body}</>);
