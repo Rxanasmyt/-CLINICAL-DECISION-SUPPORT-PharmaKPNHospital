@@ -8,6 +8,12 @@ const lines = fs.readFileSync(srcFile, 'utf8').split('\n');
 const s = lines.findIndex(l => l.startsWith('<div style="min-height:100vh'));
 const e = lines.findIndex(l => l.startsWith('<script type="text/x-dc"'));
 let html = lines.slice(s, e).join('\n');
+// ปรับการเข้าถึง/อ่านง่าย (ไม่เปลี่ยนโครงหน้าจอ): ตัวอักษรเล็กสุดไม่ต่ำกว่า 10.5–11px, สีข้อความรองให้ความคมชัดผ่าน WCAG AA,
+// ปุ่ม × ลบรายการมีพื้นที่แตะ 44px และชื่อสำหรับโปรแกรมอ่านหน้าจอ
+html = html.replace(/font-size:(?:9|9\.5)px/g, 'font-size:10.5px').replace(/font-size:10px/g, 'font-size:11px');
+html = html.replace(/#6B7B77/gi, '#566763');
+html = html.replace(/(<button type="button" onClick="\{\{ [a-z]+\.del \}\}") style="([^"]*)"((?: style-hover="[^"]*")?)>×<\/button>/g,
+  (m, a, s, h) => a + ' aria-label="ลบรายการ" style="' + s.replace(/color:#9AA5A2/, 'color:#566763').replace(/padding:[^;]+/, 'padding:10px 12px').replace(/font-size:\d+px/, 'font-size:20px') + ';min-width:44px;min-height:44px"' + h + '>×</button>');
 // รายการเคสที่บันทึกไว้ในแผงฟอร์ม → ปุ่มเปิดหน้ารายการเคสแยก (src/ui/CaseList.tsx)
 {
   const a = html.indexOf('<sc-if value="{{ hasCases }}"');

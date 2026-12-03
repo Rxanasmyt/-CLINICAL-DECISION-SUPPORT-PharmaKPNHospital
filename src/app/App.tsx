@@ -267,8 +267,8 @@ export default class App extends React.Component<any, any> {
       + '<style>@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font-family:"IBM Plex Sans Thai",sans-serif;color:#16211F;font-size:9.5pt;margin:0;line-height:1.5}'
       + 'h1{font-size:15pt;margin:0 0 2px}h2{font-size:11pt;margin:16px 0 6px}.tag{font-size:9pt;font-weight:600;color:#0F5D57;background:#E4EFEC;padding:2px 8px;border-radius:5px;margin-left:6px}'
       + 'table{width:100%;border-collapse:collapse}td,th{border:1px solid #d5d5d5;padding:5px 6px;text-align:left;vertical-align:top}th{background:#E4EFEC;font-size:9pt}tr{page-break-inside:avoid}'
-      + '.lv td{background:#F4F1EA;font-weight:700}.m{font-family:"IBM Plex Mono",monospace}.ev{color:#0F5D57;font-size:8.5pt;margin-top:3px}.note{color:#6B7B77;font-size:8.5pt;margin-top:2px}.ok{color:#2E7D5B;font-weight:700}'
-      + '.sub{color:#6B7B77;font-size:9pt}.sign{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:28px;font-size:9.5pt;color:#6B7B77}.sign div{border-top:1px solid #999;padding-top:5px}</style></head><body>'
+      + '.lv td{background:#F4F1EA;font-weight:700}.m{font-family:"IBM Plex Mono",monospace}.ev{color:#0F5D57;font-size:8.5pt;margin-top:3px}.note{color:#566763;font-size:8.5pt;margin-top:2px}.ok{color:#2E7D5B;font-weight:700}'
+      + '.sub{color:#566763;font-size:9pt}.sign{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:28px;font-size:9.5pt;color:#566763}.sign div{border-top:1px solid #999;padding-top:5px}</style></head><body>'
       + '<div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #16211F;padding-bottom:8px">'
       + '<div><h1>สรุปหลักฐานการดำเนินงานมาตรฐานความปลอดภัยด้านยา ข้อ 3 และข้อ 9</h1><div class="sub">อ้างอิง ' + esc(STD_SRC) + '</div></div>'
       + '<div class="sub" style="text-align:right">' + esc(this.props.hospitalName || 'โรงพยาบาลกรงปินัง') + '<br>พิมพ์ ' + this.fmtD(new Date().toISOString().slice(0, 16), false) + '</div></div>'
@@ -362,9 +362,9 @@ export default class App extends React.Component<any, any> {
       + '<style>@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font-family:"IBM Plex Sans Thai",sans-serif;color:#16211F;font-size:11pt;margin:0}'
       + 'h1{font-size:16pt;margin:0 0 2px}h2{font-size:11.5pt;margin:14px 0 6px;padding-bottom:3px;border-bottom:1px solid #ccc}'
       + 'table{width:100%;border-collapse:collapse;font-size:10pt}td,th{border:1px solid #d5d5d5;padding:5px 7px;text-align:left;vertical-align:top}th{background:#E4EFEC}'
-      + '.m{font-family:"IBM Plex Mono",monospace}.sub{color:#6B7B77;font-size:9.5pt}.bars{display:flex;gap:10px;align-items:flex-end;height:90px;margin-top:6px}'
+      + '.m{font-family:"IBM Plex Mono",monospace}.sub{color:#566763;font-size:9.5pt}.bars{display:flex;gap:10px;align-items:flex-end;height:90px;margin-top:6px}'
       + '.bar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;height:100%;font-size:9pt}.bar i{display:block;width:70%;background:#0F5D57;border-radius:3px 3px 0 0}'
-      + '.sign{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:26px;font-size:10pt;color:#6B7B77}.sign div{border-top:1px solid #999;padding-top:5px}</style></head><body>'
+      + '.sign{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:26px;font-size:10pt;color:#566763}.sign div{border-top:1px solid #999;padding-top:5px}</style></head><body>'
       + '<div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #16211F;padding-bottom:8px">'
       + '<div><h1>รายงานสรุปอาการไม่พึงประสงค์จากการใช้ยา ' + this.qLabel(qk) + '</h1><div class="sub">เสนอคณะกรรมการเภสัชกรรมและการบำบัด (PTC) · มาตรฐานความปลอดภัยด้านยา ข้อ 9</div></div>'
       + '<div class="sub" style="text-align:right">' + esc(this.props.hospitalName || 'โรงพยาบาลกรงปินัง') + '<br>พิมพ์ ' + this.fmtD(now.toISOString().slice(0, 16), false) + '</div></div>'
@@ -1369,7 +1369,7 @@ export default class App extends React.Component<any, any> {
           lat, latFg: /หลังเกิดอาการ/.test(lat) ? C.mut : C.danger,
           left: l + '%', width: Math.max(r - l, 1.2) + '%',
           bg: d.suspect ? x.color : 'rgba(22,33,31,.22)',
-          nameFg: d.suspect ? '#16211F' : '#6B7B77',
+          nameFg: d.suspect ? '#16211F' : '#566763',
           nameFw: d.suspect ? '600' : '500',
           rowBg: d.suspect ? 'rgba(179,38,30,.045)' : 'transparent',
           tag: d.suspect ? 'ยาที่สงสัย' : 'ใช้ร่วม',
@@ -1534,7 +1534,7 @@ export default class App extends React.Component<any, any> {
       const on = xEff.type === k;
       return {lab: l + (on && xEff.typeAuto ? ' · อัตโนมัติ' : ''), d: on && xEff.typeAuto ? 'เติมให้จาก: ' + xEff.typeWhy + ' (กดเลือกใหม่เพื่อแก้)' : d,
         go: () => on ? xSetSv({type: '', typeOff: true}) : xSetSv({type: k, typeOff: false}),
-        fg: on ? '#FFFFFF' : '#16211F', dFg: on ? 'rgba(255,255,255,.8)' : '#6B7B77', bg: on ? '#0F5D57' : '#FFFFFF', bd: on ? '#0F5D57' : 'rgba(22,33,31,.14)'};
+        fg: on ? '#FFFFFF' : '#16211F', dFg: on ? 'rgba(255,255,255,.8)' : '#566763', bg: on ? '#0F5D57' : '#FFFFFF', bd: on ? '#0F5D57' : 'rgba(22,33,31,.14)'};
     });
     v.seriousOpts = SERIOUS.map(k => {
       const on = xEff.serious.indexOf(k) >= 0, why = xEff.seriousAuto[k];
@@ -1617,7 +1617,7 @@ export default class App extends React.Component<any, any> {
         if (g.indexOf('reg:') === 0) return this.setState({mode: 'adr', regOpen: true, regTab: g.slice(4)});
         this.setState({mode: g});
       };
-      const KIND = {app: ['แอปรองรับ', '#0F5D57', '#E4EFEC'], doc: ['เอกสารโรงพยาบาล', '#6B7B77', 'rgba(22,33,31,.06)'], both: ['แอป + เอกสาร', '#A66A00', '#FBF1DE']};
+      const KIND = {app: ['แอปรองรับ', '#0F5D57', '#E4EFEC'], doc: ['เอกสารโรงพยาบาล', '#566763', 'rgba(22,33,31,.06)'], both: ['แอป + เอกสาร', '#A66A00', '#FBF1DE']};
       v.stdBlocks = STD.map(sd => {
         let reached = 0, stop = false;
         const levels = sd.levels.map(L => {
@@ -1667,13 +1667,13 @@ export default class App extends React.Component<any, any> {
       const on = rep[key] === val;
       return {lab, go: () => setRep({[key]: on ? '' : val}), fg: on ? '#FFFFFF' : '#3E4F4C', bg: on ? onBg : '#FFFFFF', bd: on ? onBg : 'rgba(22,33,31,.14)'};
     };
-    v.medErrOpts = [opt('medErr', 'yes', 'รายงานแล้ว', '#0F5D57'), opt('medErr', 'no', 'ยังไม่รายงาน', '#A66A00'), opt('medErr', 'na', 'ไม่เข้าข่าย', '#6B7B77')];
+    v.medErrOpts = [opt('medErr', 'yes', 'รายงานแล้ว', '#0F5D57'), opt('medErr', 'no', 'ยังไม่รายงาน', '#A66A00'), opt('medErr', 'na', 'ไม่เข้าข่าย', '#566763')];
     const hEff = this.hpvcEff();
     const hopt = (val, lab, onBg) => {
       const on = hEff.value === val, auto = on && hEff.auto;
       return {lab: lab + (auto ? ' · อัตโนมัติ (type B / serious)' : ''), go: () => setRep({hpvc: (on && !auto) ? '' : val}), fg: on ? '#FFFFFF' : '#3E4F4C', bg: on ? onBg : '#FFFFFF', bd: on ? onBg : 'rgba(22,33,31,.14)'};
     };
-    v.hpvcOpts = [hopt('sent', 'ส่งแล้ว', '#0F5D57'), hopt('pending', 'รอส่ง', '#A66A00'), hopt('notreq', 'ไม่ต้องส่ง', '#6B7B77')];
+    v.hpvcOpts = [hopt('sent', 'ส่งแล้ว', '#0F5D57'), hopt('pending', 'รอส่ง', '#A66A00'), hopt('notreq', 'ไม่ต้องส่ง', '#566763')];
     v.medErrNo = rep.medErrNo || ''; v.setMedErrNo = (e) => setRep({medErrNo: e.target.value});
     v.hpvcDate = rep.hpvcDate || ''; v.setHpvcDate = (e) => setRep({hpvcDate: e.target.value});
     v.showMedErrNo = rep.medErr === 'yes';
@@ -1701,7 +1701,7 @@ export default class App extends React.Component<any, any> {
     v.hasSheetRca = !!v.sheetRca;
     v.regTabs = [['dash', 'แดชบอร์ด'], ['ov', 'ภาพรวม'], ['wl', 'ภาระงาน / Med error / คลังยา'], ['trend', 'แนวโน้มรายไตรมาส'], ['intensive', 'Intensive monitoring'], ['info', 'การให้ข้อมูลด้านยา'], ['cqi', 'CQI / R2R'], ['data', 'สำรอง / PDPA']].map(([k, l]) => {
       const on = (st.regTab || 'dash') === k;
-      return {lab: l, go: () => this.setState({regTab: k, importMsg: ''}), fg: on ? '#16211F' : '#6B7B77', bg: on ? '#FFFFFF' : 'transparent', fw: on ? '600' : '500', sh: on ? '0 1px 3px rgba(22,33,31,.12)' : 'none'};
+      return {lab: l, go: () => this.setState({regTab: k, importMsg: ''}), fg: on ? '#16211F' : '#566763', bg: on ? '#FFFFFF' : 'transparent', fw: on ? '600' : '500', sh: on ? '0 1px 3px rgba(22,33,31,.12)' : 'none'};
     });
     v.regIsDash = (st.regTab || 'dash') === 'dash';
     v.dashSums = st.regOpen && v.regIsDash ? this.loadCases().map(c => c.sum).filter(Boolean) : [];
@@ -1782,7 +1782,7 @@ export default class App extends React.Component<any, any> {
     v.cqiRows = cqi.map(x => ({
       title: x.title || '(ไม่ระบุชื่อ)', type: x.type || 'CQI', problem: x.problem, measure: x.measure, indicator: x.indicator,
       ba: (x.before || '—') + '  →  ' + (x.after || '—'), status: x.status, start: x.start ? this.fmtD(x.start, false) : '',
-      stFg: x.status === 'เสร็จสิ้น' ? '#2E7D5B' : (x.status === 'วางแผน' ? '#6B7B77' : '#A66A00'),
+      stFg: x.status === 'เสร็จสิ้น' ? '#2E7D5B' : (x.status === 'วางแผน' ? '#566763' : '#A66A00'),
       stBg: x.status === 'เสร็จสิ้น' ? '#EAF4EE' : (x.status === 'วางแผน' ? 'rgba(22,33,31,.05)' : '#FBF1DE'),
       edit: () => this.setState({cqiEdit: Object.assign({}, x)}),
       del: () => this.saveCqi(this.loadCqi().filter(y => y.id !== x.id))
@@ -2085,7 +2085,7 @@ export default class App extends React.Component<any, any> {
     }));
     v.pgxInterval = REF_PGX_INTERVAL.map(([k, t]) => ({k, t}));
     v.pgxNotes = REF_PGX_NOTES;
-    const rashFg = {'รุนแรงมาก': '#B3261E', 'รุนแรง': '#B3261E', 'ปานกลางถึงรุนแรง': '#A66A00', 'ปานกลาง': '#A66A00', 'เล็กน้อยถึงปานกลาง': '#6B7B77', 'เล็กน้อย': '#2E7D5B'};
+    const rashFg = {'รุนแรงมาก': '#B3261E', 'รุนแรง': '#B3261E', 'ปานกลางถึงรุนแรง': '#A66A00', 'ปานกลาง': '#A66A00', 'เล็กน้อยถึงปานกลาง': '#566763', 'เล็กน้อย': '#2E7D5B'};
     const rashBg = {'รุนแรงมาก': '#FBEAE8', 'รุนแรง': '#FBEAE8', 'ปานกลางถึงรุนแรง': '#FBF1DE', 'ปานกลาง': '#FBF1DE', 'เล็กน้อยถึงปานกลาง': 'rgba(22,33,31,.05)', 'เล็กน้อย': '#E7F2EC'};
     v.rashRows = REF_RASH.map(r => Object.assign({}, r, {sevFg: rashFg[r.sev], sevBg: rashBg[r.sev]}));
     v.rashCite = REF_RASH_CITE;
@@ -2201,7 +2201,7 @@ export default class App extends React.Component<any, any> {
     v.fitRef = (el) => { this._fitEl = el; this.measureSheet(); };
     v.sheetAdvice = this.refAdvice();
     v.hasSheetAdvice = v.sheetAdvice.length > 0;
-    const soapBg = {S: '#6B7B77', O: '#2F6DA8', A: '#B3261E', P: '#0F5D57'};
+    const soapBg = {S: '#566763', O: '#2F6DA8', A: '#B3261E', P: '#0F5D57'};
     const noteTxt = (st.pharmNote || '').trim();
     v.sheetSoap = noteTxt
       ? (/^[SOAP]:/m.test(noteTxt)
