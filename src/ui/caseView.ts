@@ -52,3 +52,16 @@ export function paginate<T>(rows: T[], page: number, size = PAGE_SIZE) {
   const p = Math.min(Math.max(1, page), pages);
   return { pages, page: p, items: rows.slice((p - 1) * size, p * size) };
 }
+
+const strArr = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
+/** กันข้อมูลเคสที่รูปแบบเพี้ยน (ไฟล์สำรองเก่า/แก้ด้วยมือ) ไม่ให้ทำให้ทั้งแอปล่ม: ทิ้งรายการที่ไม่ใช่ object,
+ * ทิ้ง sum ที่ไม่ใช่ object และบังคับฟิลด์รายการ (drugs/events/triggers/rcaCat) ให้เป็น array ของข้อความ — ไม่แก้ค่าอื่น */
+export function normalizeCases(list: unknown): any[] {
+  if (!Array.isArray(list)) return [];
+  return list.filter((c) => c && typeof c === 'object' && !Array.isArray(c)).map((c: any) => {
+    const s = c.sum;
+    if (s === undefined) return c;
+    if (!s || typeof s !== 'object' || Array.isArray(s)) { const { sum: _drop, ...rest } = c; return rest; }
+    return { ...c, sum: { ...s, drugs: strArr(s.drugs), events: strArr(s.events), triggers: strArr(s.triggers), rcaCat: strArr(s.rcaCat) } };
+  });
+}

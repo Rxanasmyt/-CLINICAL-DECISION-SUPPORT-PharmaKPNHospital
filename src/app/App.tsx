@@ -6,6 +6,7 @@ import React from 'react';
 import { View } from '../ui/View.generated';
 import { store } from '../storage';
 import { BottomNav, AdrTabs } from '../ui/Chrome';
+import { normalizeCases } from '../ui/caseView';
 import { BackupBar, userDisplay } from '../ui/Security';
 import { DraftBanner } from '../ui/Chrome';
 import { CaseListModal } from '../ui/CaseList';
@@ -168,7 +169,7 @@ export default class App extends React.Component<any, any> {
 
   mode() { return this.state.mode === null ? (this.props.defaultMode || 'home') : this.state.mode; }
   loadCases() {
-    return store.getJson('adrCases.v1', []);
+    return normalizeCases(store.getJson('adrCases.v1', []));
   }
   saveCases(list) {
     store.setJson('adrCases.v1', list);
@@ -197,7 +198,14 @@ export default class App extends React.Component<any, any> {
       adrType: this.sev2Eff().type, serious: this.sev2Eff().serious.length > 0
     };
   }
-  ls(k, d) { return store.getJson(k, d); }
+  /** อ่านจากที่เก็บ พร้อมกันข้อมูลรูปแบบเพี้ยน (ไฟล์สำรองเก่า/แก้ด้วยมือ): ค่าเริ่มต้นเป็น array → ต้องเป็น array และทิ้ง null;
+   * เป็น object → ต้องเป็น object ธรรมดา ไม่เช่นนั้นใช้ค่าเริ่มต้น เพื่อไม่ให้ทั้งแอปล่ม */
+  ls(k, d) {
+    const v = store.getJson(k, d);
+    if (Array.isArray(d)) return Array.isArray(v) ? v.filter(x => x != null) : d;
+    if (d && typeof d === 'object') return v && typeof v === 'object' && !Array.isArray(v) ? v : d;
+    return v;
+  }
   lsSet(k, v, stKey) { store.setJson(k, v); this.setState({[stKey]: v}); }
   fyStart() { const n = new Date(); return new Date(n.getMonth() >= 9 ? n.getFullYear() : n.getFullYear() - 1, 9, 1); }
   stdEvidence() {
@@ -282,7 +290,7 @@ export default class App extends React.Component<any, any> {
     if (!w) { window.alert('เบราว์เซอร์บล็อกหน้าต่างใหม่ — อนุญาต pop-up แล้วกดพิมพ์อีกครั้ง'); return; }
     w.document.open(); w.document.write(html); w.document.close();
   }
-  loadCqi() { return store.getJson('adrCqi.v1', []); }
+  loadCqi() { return this.ls('adrCqi.v1', []).filter(x => typeof x === 'object' && !Array.isArray(x)); }
   saveCqi(list) { store.setJson('adrCqi.v1', list); this.setState({cqi: list}); }
   qKey(month) { const [y, m] = month.split('-').map(Number); return y + '-Q' + (Math.floor((m - 1) / 3) + 1); }
   qLabel(k) { const [y, q] = k.split('-Q'); return 'Q' + q + '/' + String(Number(y) + 543).slice(2); }
@@ -1713,7 +1721,7 @@ export default class App extends React.Component<any, any> {
     v.regIsInt = st.regTab === 'intensive';
     v.regIsWl = st.regTab === 'wl';
     if (st.regOpen && st.regTab === 'wl') {
-      const wl = (st.wlLog || []).slice().sort((a, b) => b.month.localeCompare(a.month));
+      const wl = (st.wlLog || []).filter(x => x && typeof x.month === 'string').slice().sort((a, b) => b.month.localeCompare(a.month));
       const nowM = new Date().toISOString().slice(0, 7);
       const month = st.wlMonth || nowM;
       const saved = wl.find(x => x.month === month) || {};
