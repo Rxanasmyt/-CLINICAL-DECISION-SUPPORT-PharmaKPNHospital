@@ -10,6 +10,8 @@ import { CODE, DOI_CHECKED_AT, EVIDENCE, FOREIGN, FOREIGN_LABEL, LEVEL_LABEL, VE
 import { DiChecker, DrugList } from './DrugInfo';
 import { store } from '../storage';
 import type { FileRow } from '../storage/db';
+import { confirmDanger } from './feedback';
+import * as router from './router';
 
 const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const hl = (text: string, q: string) => {
@@ -127,7 +129,7 @@ function Attachments({ g }: { g: Guideline }) {
       <p className="muted">ไฟล์ที่แนบเก็บ <b>ในเครื่องนี้เท่านั้น</b> (ไม่ส่งขึ้นเว็บหรือ Google Sheets) ใช้ออฟไลน์ได้ · เครื่องอื่นต้องแนบเอง · ใช้กับเอกสารภายใน รพ. หรือที่มีลิขสิทธิ์ได้</p>
       {files.map((f) => (
         <div key={f.id} className="glfile"><button type="button" onClick={() => open(f)}><b>{f.name}</b><span>{fmtSize(f.size)} · แนบ {new Date(f.addedAt).toLocaleDateString('th-TH')}</span></button>
-          <button type="button" className="cldel" onClick={() => { if (window.confirm('ลบไฟล์นี้ออกจากเครื่อง?')) void removeFile(store.db, f.id!).then(load); }}>ลบ</button></div>))}
+          <button type="button" className="cldel" onClick={async () => { if (await confirmDanger('ลบไฟล์แนบ?', f.name + ' จะถูกลบออกจากเครื่องนี้และกู้คืนไม่ได้', 'ลบไฟล์')) void removeFile(store.db, f.id!).then(load); }}>ลบ</button></div>))}
       {files.length === 0 && <p className="muted">ยังไม่มีไฟล์แนบ</p>}
       <input ref={input} id="gl-file" type="file" accept="application/pdf,image/png,image/jpeg,image/webp" multiple onChange={pick} hidden />
       <button type="button" className="glbtn" onClick={() => input.current?.click()}>แนบไฟล์ (PDF / รูป)</button>
@@ -199,21 +201,23 @@ function Card({ g, back, goCalc }: { g: Guideline; back: () => void; goCalc: (m:
 
 const TOP_VIEWS: [string, string][] = [['gl', 'แนวทางรายโรค'], ['drug', 'ข้อมูลยา'], ['di', 'ตรวจอันตรกิริยา']];
 export function GuidelineLibrary({ goCalc }: { goCalc: (mode: string) => void }) {
-  const [top, setTop] = useState('gl');
+  const [, a, b] = router.usePath().split('/');
+  const top = a === 'drug' || a === 'di' ? a : 'gl';
+  const setTop = (k: string) => router.go(k === 'gl' ? 'gl' : 'gl/' + k);
   return (
     <div className="gltop">
       <nav className="glseg" role="tablist" aria-label="เลือกหมวด">{TOP_VIEWS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={top === k} className={top === k ? 'on' : ''} onClick={() => setTop(k)}>{l}</button>)}</nav>
-      {top === 'gl' && <Guidelines goCalc={goCalc} />}
-      {top === 'drug' && <section className="gllib"><h2>ข้อมูลยาในบัญชี</h2><DrugList /></section>}
+      {top === 'gl' && <Guidelines goCalc={goCalc} open={a === 'g' ? b : null} />}
+      {top === 'drug' && <section className="gllib"><h2>ข้อมูลยาในบัญชี</h2><DrugList no={b ? Number(b) : null} /></section>}
       {top === 'di' && <section className="gllib"><h2>ตรวจอันตรกิริยาระหว่างยา</h2><DiChecker /></section>}
     </div>);
 }
 
-function Guidelines({ goCalc }: { goCalc: (mode: string) => void }) {
-  const [q, setQ] = useState(''); const [open, setOpen] = useState<string | null>(null);
+function Guidelines({ goCalc, open }: { goCalc: (mode: string) => void; open: string | null }) {
+  const [q, setQ] = useState(''); const setOpen = (id: string | null) => router.go(id ? 'gl/g/' + id : 'gl');
   const res = useMemo(() => searchGuidelines(q), [q]);
   const g = GUIDELINES.find((x) => x.id === open);
-  if (g) return <Card g={g} back={() => setOpen(null)} goCalc={goCalc} />;
+  if (g) return <Card key={g.id} g={g} back={() => setOpen(null)} goCalc={goCalc} />;
   const cats = Array.from(new Set(GUIDELINES.map((x) => x.category)));
   return (
     <div className="gllib">

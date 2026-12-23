@@ -11,7 +11,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "gen:data": "node tools/extract-constants.mjs $PROTOTYPE",
-    "gen:view": "node tools/dc-to-jsx.mjs $PROTOTYPE",
+    "gen:view": "node tools/dc-to-jsx.mjs $PROTOTYPE && npm run gen:theme",
+    "gen:theme": "vite-node tools/theme-view.ts",
     "gen:golden": "node tools/gen-golden.mjs $PROTOTYPE",
     "gen:icons": "node tools/make-icons.mjs",
     "gen:validation": "vite-node tools/validation-sheet.ts"

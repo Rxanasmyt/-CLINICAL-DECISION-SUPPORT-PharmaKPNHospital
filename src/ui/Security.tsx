@@ -1,6 +1,8 @@
 // ความปลอดภัยของข้อมูล: ล็อกหน้าจอด้วย PIN, ผู้ใช้, ประวัติการแก้ไข, สำรองข้อมูล, อายุข้อมูล, ทะเบียนตรวจสอบสูตร
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Modal } from './dialog';
+import { Icon } from './Icon';
+import { confirmDanger } from './feedback';
 import { store } from '../storage';
 import { buildBackup } from '../storage/backup';
 import { loadSecurity, saveSecurity, userDisplay, type SecuritySettings } from '../security/settings';
@@ -8,6 +10,7 @@ import { checkPin, lockoutSeconds, makePin, shouldAutoLock, validPin } from '../
 import { daysSince, lastBackupAt, markBackup, needsBackup } from '../security/backupReminder';
 import { findExpired, purgeExpired, type Expired } from '../security/retention';
 import { FORMULA_VERSION, VALIDATION } from '../data/validation';
+import { localDay, localStamp } from '../logic/localTime';
 
 const FAILS = 'pharmaKpn.pinFails.v1';
 const getFails = () => { try { return Number(localStorage.getItem(FAILS)) || 0; } catch { return 0; } };
@@ -26,6 +29,8 @@ export function LockGate({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('pharmakpn:security', on);
   }, []);
   useEffect(() => { if (!sec.pin) setLocked(false); }, [sec.pin]);
+  // หน้าต่าง/ข้อความที่วาดนอก #root ต้องซ่อนด้วย ไม่เช่นนั้นยังกด Tab/อ่านได้ใต้หน้าล็อก (กฎ CSS: body[data-locked])
+  useLayoutEffect(() => { const b = document.body; if (locked && sec.pin) b.dataset.locked = '1'; else delete b.dataset.locked; return () => { delete b.dataset.locked; }; }, [locked, sec.pin]);
 
   useEffect(() => {
     const touch = () => { last.current = Date.now(); };
@@ -92,8 +97,8 @@ export function SecurityBadge() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className="syncbadge" onClick={() => setOpen(true)} title="ความปลอดภัยของข้อมูล">🔒 ความปลอดภัย</button>
-      {open && createPortal(<SecurityPanel close={() => setOpen(false)} />, document.body)}
+      <button type="button" className="aicon" onClick={() => setOpen(true)} title="ความปลอดภัยของข้อมูล" aria-label="ความปลอดภัยของข้อมูล"><Icon n="lock" size={18} /></button>
+      {open && <SecurityPanel close={() => setOpen(false)} />}
     </>
   );
 }
@@ -107,8 +112,7 @@ function SecurityPanel({ close }: { close: () => void }) {
   const [note, setNote] = useState('');
   const save = useCallback((n: SecuritySettings, msg = 'บันทึกแล้ว') => { saveSecurity(n); setS(n); setNote(msg); window.dispatchEvent(new Event('pharmakpn:security')); }, []);
   return (
-    <div className="modal" data-print="hide" onClick={close}>
-      <div className="card" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="ความปลอดภัยของข้อมูล" style={{ maxWidth: 640 }}>
+    <Modal label="ความปลอดภัยของข้อมูล" close={close} wide>
         <h2>ความปลอดภัยของข้อมูล</h2>
         <div className="tabs" role="tablist">{TABS.map(([id, l]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => { setTab(id); setNote(''); }}>{l}</button>)}</div>
         {tab === 'user' && <UserTab s={s} save={save} />}
@@ -119,8 +123,7 @@ function SecurityPanel({ close }: { close: () => void }) {
         {tab === 'formula' && <FormulaTab />}
         {note && <p className="muted" role="status">{note}</p>}
         <div className="row"><button type="button" onClick={close}>ปิด</button></div>
-      </div>
-    </div>
+    </Modal>
   );
 }
 type TabProps = { s: SecuritySettings; save: (n: SecuritySettings, m?: string) => void };
@@ -163,7 +166,7 @@ function BackupTab() {
   const run = () => {
     const blob = new Blob([JSON.stringify(buildBackup(store))], { type: 'application/json' });
     const url = URL.createObjectURL(blob); const a = document.createElement('a');
-    a.href = url; a.download = 'ADR-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+    a.href = url; a.download = 'ADR-backup-' + localDay() + '.json';
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1500); markBackup();
   };
   return (<>
@@ -182,7 +185,7 @@ function KeepTab({ s, save }: TabProps) {
     <div className="row"><button type="button" onClick={() => { setDone(''); setExp(findExpired(store, s.retentionYears)); }}>ตรวจรายการเกินกำหนด</button></div>
     {exp && (total === 0 ? <p className="muted">ไม่มีรายการเกินกำหนด</p> : (<>
       <ul className="muted">{exp.map((e) => <li key={e.key}>{e.label}: {e.ids.length} รายการ</li>)}</ul>
-      <div className="row"><button type="button" className="danger" onClick={() => { const n = purgeExpired(store, exp); setExp(null); setDone(`ลบแล้ว ${n} รายการ`); }}>ลบ {total} รายการนี้ถาวร</button></div>
+      <div className="row"><button type="button" className="danger" onClick={async () => { if (!await confirmDanger(`ลบ ${total} รายการถาวร?`, 'รายการที่เก็บเกินกำหนดจะถูกลบจากเครื่องนี้และจาก Google Sheets เมื่อซิงก์ กู้คืนไม่ได้', 'ลบถาวร')) return; const n = purgeExpired(store, exp); setExp(null); setDone(`ลบแล้ว ${n} รายการ`); }}>ลบ {total} รายการนี้ถาวร</button></div>
     </>))}
     {done && <p className="muted" role="status">{done}</p>}
   </>);
@@ -194,9 +197,9 @@ function AuditTab() {
   const csv = async () => {
     const all = await store.auditAll();
     const q = (x: unknown) => '"' + String(x ?? '').replace(/"/g, '""') + '"';
-    const text = '﻿เวลา,ผู้ใช้,การกระทำ,ชุดข้อมูล,รหัสรายการ\n' + all.map((r) => [new Date(r.at).toISOString(), r.user, r.action, r.collection, r.recordId].map(q).join(',')).join('\n');
+    const text = '﻿เวลา,ผู้ใช้,การกระทำ,ชุดข้อมูล,รหัสรายการ\n' + all.map((r) => [localStamp(r.at), r.user, r.action, r.collection, r.recordId].map(q).join(',')).join('\n');
     const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' })); const a = document.createElement('a');
-    a.href = url; a.download = 'audit-log-' + new Date().toISOString().slice(0, 10) + '.csv'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1500);
+    a.href = url; a.download = 'audit-log-' + localDay() + '.csv'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1500);
   };
   return (<>
     <p className="muted">บันทึกว่าใครเพิ่ม/แก้ไข/ลบรายการอะไรเมื่อไร (เก็บเฉพาะในเครื่องนี้ · ใช้รหัสรายการ ไม่มีชื่อหรือ HN ผู้ป่วย)</p>
@@ -215,7 +218,7 @@ function FormulaTab() {
       {VALIDATION.map((v) => (
         <div key={v.id} className="arow" style={{ gridTemplateColumns: '1fr auto' }}>
           <span>{v.name}<br /><small>{v.reference}</small></span>
-          <b style={{ color: v.status === 'approved' ? '#2E7D5B' : '#A66A00' }}>{v.status === 'approved' ? `ตรวจแล้ว · ${v.reviewer} · ${v.reviewedAt}` : 'ยังไม่ได้ตรวจสอบ'}</b>
+          <b style={{ color: v.status === 'approved' ? 'var(--ok-ink)' : 'var(--warn-ink)' }}>{v.status === 'approved' ? `ตรวจแล้ว · ${v.reviewer} · ${v.reviewedAt}` : 'ยังไม่ได้ตรวจสอบ'}</b>
         </div>))}
     </div>
   </>);

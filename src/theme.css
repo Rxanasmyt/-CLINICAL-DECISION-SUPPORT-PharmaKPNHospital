@@ -1,0 +1,43 @@
+/* โทเคนกลางของทั้งแอป (แก้สี/เงา/จังหวะการเคลื่อนไหวที่นี่ที่เดียว)
+   [data-print="sheet"] = ใบประเมิน A4 บนจอ เป็น "กระดาษ" เสมอ จึงใช้ค่าโหมดสว่างแม้แอปอยู่โหมดมืด */
+:root,[data-print="sheet"]{
+  color-scheme:light;
+  --page:#EDF2F0;--card:#FFFFFF;--inset:#F5F8F7;--inset-2:#E9EFED;--raise:#FFFFFF;
+  --tint:rgba(16,52,47,.055);--tint-2:rgba(16,52,47,.095);--scrim:rgba(9,28,26,.5);
+  --ink:#14211F;--ink-2:#394A47;--ink-3:#526360;--head:#0E3F3B;
+  --line-soft:rgba(16,52,47,.075);--line:rgba(16,52,47,.13);--line-2:rgba(16,52,47,.22);
+  --brand:#0F5D57;--brand-2:#1F7A6B;--brand-deep:#0B3633;--brand-soft:#DFEEEA;--brand-ink:#0F5D57;--brand-line:#0F5D57;--on-solid:#FFFFFF;
+  --copper:#B5581F;--copper-ink:#9F4A16;--panel:#13211F;
+  --ok:#2E7D5B;--ok-soft:#E3F2EA;--ok-ink:#22674A;--ok-line:#2E7D5B;
+  --warn:#9C6300;--warn-soft:#FBF0DA;--warn-ink:#835200;--warn-deep:#6B4A0F;--warn-line:#A66A00;
+  --bad:#B3261E;--bad-soft:#FBE9E7;--bad-ink:#A8231B;--bad-deep:#7A2A24;--bad-line:#B3261E;
+  --info:#2F6DA8;--info-soft:#DEEAF6;--info-ink:#285F96;--info-line:#2F6DA8;
+  --sh-1:0 1px 2px rgba(9,40,36,.05);
+  --sh-2:0 1px 2px rgba(9,40,36,.05),0 8px 22px -14px rgba(9,40,36,.22);
+  --sh-3:0 2px 6px rgba(9,40,36,.06),0 22px 44px -22px rgba(9,40,36,.38);
+  --sh-pop:0 30px 80px -24px rgba(6,28,25,.55),0 4px 14px rgba(6,28,25,.12);
+  --glass:rgba(255,255,255,.95);--focus:#0F5D57;
+}
+:root{
+  --wide:1200px;--r-s:9px;--r:13px;--r-l:18px;--r-xl:24px;
+  --ease:cubic-bezier(.2,.8,.2,1);--t-1:.14s;--t-2:.24s;--t-3:.38s;
+  --font:'IBM Plex Sans Thai',system-ui,'Noto Sans Thai',Thonburi,sans-serif;--mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+}
+/* โหมดมืด: ใช้กับจอเท่านั้น เวลาพิมพ์ทุกหน้ากลับเป็นกระดาษขาว */
+@media screen{:root[data-theme="dark"]{
+  color-scheme:dark;
+  --page:#0B1312;--card:#131E1C;--inset:#192623;--inset-2:#20302D;--raise:#2A3C38;
+  --tint:rgba(206,236,229,.06);--tint-2:rgba(206,236,229,.11);--scrim:rgba(2,8,7,.66);
+  --ink:#E7F0EE;--ink-2:#BDCCC8;--ink-3:#97A9A5;--head:#D9F0EB;
+  --line-soft:rgba(206,236,229,.08);--line:rgba(206,236,229,.14);--line-2:rgba(206,236,229,.25);
+  --brand:#14726A;--brand-2:#1F7A6B;--brand-deep:#081A18;--brand-soft:#15332F;--brand-ink:#72CDBF;--brand-line:#3C9F92;
+  --copper:#B5581F;--copper-ink:#F0A478;--panel:#070D0C;
+  --ok:#2A7655;--ok-soft:#143024;--ok-ink:#7ECFA6;--ok-line:#3F9A72;
+  --warn:#946000;--warn-soft:#32260F;--warn-ink:#EAB860;--warn-deep:#EBCD93;--warn-line:#B98327;
+  --bad:#B83A32;--bad-soft:#3A1D1B;--bad-ink:#F49F98;--bad-deep:#F0B8B2;--bad-line:#C9564D;
+  --info:#2F6DA8;--info-soft:#16293D;--info-ink:#90C0EC;--info-line:#4F8AC2;
+  --sh-1:0 1px 2px rgba(0,0,0,.3);--sh-2:0 1px 2px rgba(0,0,0,.3),0 10px 24px -14px rgba(0,0,0,.7);
+  --sh-3:0 2px 6px rgba(0,0,0,.3),0 24px 44px -20px rgba(0,0,0,.8);--sh-pop:0 30px 80px -20px rgba(0,0,0,.85),0 0 0 1px rgba(206,236,229,.09);
+  --glass:rgba(16,26,24,.95);--focus:#72CDBF;
+}}
+[data-print="sheet"]{color:var(--ink)}
