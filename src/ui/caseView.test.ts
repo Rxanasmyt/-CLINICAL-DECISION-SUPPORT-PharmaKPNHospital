@@ -56,3 +56,18 @@ describe('ติดป้าย HN ซ้ำ', () => {
     expect(([mk(1), mk(2), mk(3)].map(toRow as any) as any[]).some((r) => r.flags.has("dup"))).toBe(false);
   });
 });
+
+import { normalizeCases } from './caseView';
+describe('normalizeCases — ข้อมูลเพี้ยนไม่ทำให้แอปล่ม', () => {
+  it('ทิ้งรายการที่ไม่ใช่ object และ sum ที่เสีย แต่คงเคสและค่าอื่นไว้', () => {
+    const out = normalizeCases([null, 5, 'x', [], { id: 1, sum: 'bad' }, { id: 2 }, { id: 3, sum: { month: '2026-11', drugs: 'warfarin', events: null, triggers: ['a', 2], rcaCat: { x: 1 }, nj: 6 } }]);
+    expect(out.map((c) => c.id)).toEqual([1, 2, 3]);
+    expect('sum' in out[0]).toBe(false);
+    expect(out[1].sum).toBeUndefined();
+    expect(out[2].sum).toMatchObject({ month: '2026-11', nj: 6, drugs: [], events: [], triggers: ['a'], rcaCat: [] });
+  });
+  it('ไม่ใช่ array → ว่าง และ toRow ไม่ล่มกับเคสที่ผ่านการปรับแล้ว', () => {
+    expect(normalizeCases({ a: 1 })).toEqual([]);
+    expect(() => normalizeCases([{ id: 1, sum: { drugs: 'x' } }]).map((c) => toRow(c))).not.toThrow();
+  });
+});

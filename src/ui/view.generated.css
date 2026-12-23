@@ -1,0 +1,25 @@
+/* สร้างอัตโนมัติโดย tools/theme-view.ts — ห้ามแก้ด้วยมือ */
+@media (hover:hover){
+[data-fx="1"]:hover:not(:disabled){filter:brightness(1.15)!important}
+[data-fx="4"]:hover:not(:disabled){border-color:var(--brand-line)!important}
+[data-fx="5"]:hover:not(:disabled){filter:brightness(1.18)!important}
+[data-fx="6"]:hover:not(:disabled){border-color:var(--brand-line)!important}
+[data-fx="7"]:hover:not(:disabled){border-color:var(--brand-line)!important;background:var(--brand-soft)!important}
+[data-fx="8"]:hover:not(:disabled){border-color:var(--brand-line)!important;box-shadow:0 6px 18px -12px rgba(22,33,31,.3)!important}
+[data-fx="9"]:hover:not(:disabled){border-color:var(--brand-line)!important;color:var(--brand-ink)!important}
+[data-fx="10"]:hover:not(:disabled){background:var(--brand)!important;color:var(--f-ffffff,#FFFFFF)!important}
+[data-fx="11"]:hover:not(:disabled){color:var(--bad-ink)!important}
+[data-fx="15"]:hover:not(:disabled){opacity:.65!important}
+[data-fx="16"]:hover:not(:disabled){border-color:var(--bad-line)!important;color:var(--bad-ink)!important}
+[data-fx="17"]:hover:not(:disabled){border-color:var(--ok-line)!important;color:var(--ok-ink)!important}
+[data-fx="18"]:hover:not(:disabled){background:var(--bad)!important;color:var(--f-ffffff,#FFFFFF)!important}
+[data-fx="19"]:hover:not(:disabled){background:var(--brand-soft)!important}
+[data-fx="20"]:hover:not(:disabled){background:var(--b-b3261e-14,rgba(179,38,30,.14))!important;color:var(--bad-ink)!important}
+[data-fx="21"]:hover:not(:disabled){background:var(--inset)!important}
+}
+[data-fx="2"]:focus{border-color:var(--brand-line)!important}
+[data-fx="3"]:focus{border-color:var(--brand-line)!important}
+[data-fx="12"]:focus{border-color:var(--ok-line)!important}
+[data-fx="13"]:focus{border-color:var(--warn-line)!important}
+[data-fx="14"]:focus{border-color:var(--bad-line)!important}
+[data-fx="5"]:active{transform:scale(.93)!important}

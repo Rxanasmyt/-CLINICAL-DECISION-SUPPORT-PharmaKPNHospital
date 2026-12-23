@@ -6,10 +6,18 @@ import React from 'react';
 import { View } from '../ui/View.generated';
 import { store } from '../storage';
 import { BottomNav, AdrTabs } from '../ui/Chrome';
+import { NORMALIZERS, normalizeCaseData } from '../storage/normalize';
+import { ask, confirmDanger, toast } from '../ui/feedback';
+import * as router from '../ui/router';
+import { dialogOpen } from '../ui/dialog';
+import { CALC_TOOLS, REF_TABS, REG_TABS } from '../ui/nav';
+import { FLAGS } from '../ui/caseView';
+import { SearchHost } from '../ui/Search';
+import { summaryPed, summaryTb, summaryWarf } from '../ui/summary';
 import { BackupBar, userDisplay } from '../ui/Security';
 import { DraftBanner } from '../ui/Chrome';
 import { CaseListModal } from '../ui/CaseList';
-import { findSameCase, upsertCase } from '../storage/caseIdentity';
+import { planSave, upsertCase, UNNAMED } from '../storage/caseIdentity';
 import { buildTodos, localToday } from '../ui/todos';
 import { loadSettings } from '../storage/settings';
 import { DRAFT_KEY, isMeaningful, parseDraft, serializeDraft } from '../storage/draft';
@@ -30,8 +38,15 @@ import { wBand, mixedPlans, schedule, planDays, planDaysMixed, comboPills, combo
 import { computePediatric } from '../logic/pediatric';
 import { computeInsulin } from '../logic/insulin';
 import { parseD, fmtD, dOf, tOf } from '../logic/dates';
+import { localDay, localMinute, localMonth } from '../logic/localTime';
 import { latency, refAdvice, autoNaranjo, naranjoScore, whoUmc, prevScore } from '../logic/causality';
 const { REF_RASH, REF_RASH_CITE, REF_PGX, REF_PGX_INTERVAL, REF_PGX_NOTES, REF_PGX_CITES, REF_TB_BLOCKS, REF_TB_CITES, REF_WF_BLOCKS, REF_WF_INR, REF_WF_TARGET, REF_WF_INTER, REF_WF_CITES, REF_BL_GROUPS, REF_BL_AVOID, REF_NSAID, REF_NSAID_CMP, REF_AED, REF_SULFA, REF_SULFA_NOTES, REF_CITES } = REFS;
+
+/** ตรรกะต้นแบบเขียน 7.5 มล. ว่า "3 ครึ่งช้อนชา" (สามครั้งของครึ่งช้อน) ซึ่งอ่านได้เป็น 3½ ช้อนชา = 17.5 มล. — แสดงเป็น 1½ ช้อนชาแทน (ปริมาณ มล. ไม่เปลี่ยน) */
+export function teaspoonText(t) {
+  const m = /^= (\d+) ครึ่งช้อนชา$/.exec(t || '');
+  return m ? '= ' + (Math.floor(+m[1] / 2) || '') + '½ ช้อนชา (ช้อนยา 5 มล.)' : t;
+}
 
 export default class App extends React.Component<any, any> {
   state = {
@@ -57,7 +72,40 @@ export default class App extends React.Component<any, any> {
     sev2: {type: '', serious: []}, stdA: {}, infoLog: [], intLog: [], ptcLog: [], infoNew: null, intNew: null, ptcDate: '', stdOpen: '', anonCsv: true, wlLog: [], wlMonth: '', wlDraft: null, pageK: 1, fitK: 1
   };
 
+  constructor(props) {
+    super(props);
+    Object.assign(this.state, this.fromPath(router.currentPath()));   // เปิดจากลิงก์/โหลดใหม่แล้วอยู่หน้าเดิม
+  }
+  /* ---------- เส้นทาง (hash) ↔ state: ปุ่มย้อนกลับ, ลิงก์, โหลดใหม่ ---------- */
+  fromPath(path) {
+    const [m, a, b] = path.split('/');
+    const n: any = {mode: m, regOpen: a === 'reg' && m !== 'gl', refOpen: a === 'ref' && m !== 'gl', caseListOpen: a === 'cases' && m !== 'gl'};
+    if (n.regOpen && REG_TABS.some(t => t[0] === b)) n.regTab = b;
+    if (n.refOpen && REF_TABS.some(t => t[0] === b)) n.refTab = b;
+    if (n.caseListOpen && b) n.caseListFlag = FLAGS.some(f => f[0] === b) ? b : 'all';
+    if (m === 'calc' && CALC_TOOLS.some(t => t[0] === a)) n.calcTool = a;
+    return n;
+  }
+  toPath(st) {
+    const m = st.mode === null ? (this.props.defaultMode || 'home') : st.mode;
+    if (m === 'gl') { const p = router.currentPath(); return p === 'gl' || p.startsWith('gl/') ? p : 'gl'; }
+    if (st.caseListOpen) return m + '/cases/' + (st.caseListFlag || 'all');
+    if (st.refOpen) return m + '/ref/' + st.refTab;
+    if (st.regOpen) return m + '/reg/' + (st.regTab || 'dash');
+    return m === 'calc' && st.calcTool !== 'calc' ? 'calc/' + st.calcTool : m;
+  }
+  onRoute = (path, pop) => {
+    const base = path.split('/').filter((x, i) => i === 0 || path.startsWith('gl')).join('/'), moved = base !== this._base;
+    this._base = base;
+    const done = () => { if (moved) window.scrollTo(0, pop ? router.savedScroll() : 0); };
+    if (this.toPath(this.state) !== path || path.startsWith('gl')) this.setState(this.fromPath(path), done); else done();
+  };
+  /** ไปหน้าอื่น พร้อมตั้งค่าที่เกี่ยวข้อง (จากช่องค้นหา) */
+  goPath = (path, set) => { if (set) this.setState(set); router.go(path); };
+
   componentDidMount() {
+    this._base = this.toPath(this.state).split('/')[0];
+    this._offRoute = router.subscribe(this.onRoute);
     this._onResize = () => this.measureSheet();
     window.addEventListener('resize', this._onResize);
     this._mq = window.matchMedia('(max-width:1024px)');
@@ -67,6 +115,7 @@ export default class App extends React.Component<any, any> {
     this.measureSheet();
     this._kd = (e) => {
       if (this.mode() !== 'calc' || this.state.calcTool !== 'calc') return;
+      if (dialogOpen() || document.body.dataset.locked === '1' || e.ctrlKey || e.metaKey || e.altKey) return;   // ไม่ให้พิมพ์ทะลุไปที่เครื่องคิดเลขหลังหน้าต่างหรือหน้าล็อก
       const t = e.target && e.target.tagName;
       if (t === 'INPUT' || t === 'TEXTAREA') return;
       const k = e.key;
@@ -103,6 +152,7 @@ export default class App extends React.Component<any, any> {
     } catch (e) {}
   }
   componentDidUpdate() {
+    router.go(this.toPath(this.state));
     this.measureSheet();
     this.scheduleDraft();
   }
@@ -116,7 +166,7 @@ export default class App extends React.Component<any, any> {
       try {
         const snap = this.caseSnapshot();
         // ฟอร์มตรงกับเคสที่เพิ่งบันทึก/เปิดมา (ยังไม่มีการแก้) ไม่ต้องเก็บเป็นร่าง
-        if (isMeaningful(snap) && JSON.stringify(snap) !== this._savedSig) window.localStorage.setItem(DRAFT_KEY, serializeDraft(snap)); else window.localStorage.removeItem(DRAFT_KEY);
+        if (isMeaningful(snap) && JSON.stringify(snap) !== this._savedSig) window.localStorage.setItem(DRAFT_KEY, serializeDraft(Object.assign({}, snap, {_cid: this._openCid || null}))); else window.localStorage.removeItem(DRAFT_KEY);
       } catch (e) {}
     }, 700);
   }
@@ -124,7 +174,8 @@ export default class App extends React.Component<any, any> {
     const d = this.state.draftOffer;
     if (!d) return;
     this._draftReady = true;
-    this.setState(Object.assign({mode: 'adr', adrView: 'edit', adrTab: 'fill', draftOffer: null}, this.caseDefaults(), d.data));
+    this._openCid = d.data._cid || null;                  // ร่างของเคสที่เปิดมาแก้ → บันทึกแล้วต้องกลับไปที่เคสเดิม
+    this.setState(Object.assign({mode: 'adr', adrView: 'edit', adrTab: 'fill', draftOffer: null}, this.caseDefaults(), normalizeCaseData(d.data)));
   }
   discardDraft() { this.clearDraft(); this._draftReady = true; this.setState({draftOffer: null}); }
   observeWrap() {
@@ -143,6 +194,7 @@ export default class App extends React.Component<any, any> {
       this._raf = null;
       if (!this._wrapEl || !this._sheetEl || !this._fitEl) return;
       const pageW = this._sheetEl.offsetWidth, pageH = this._sheetEl.offsetHeight;
+      if (!pageW || !pageH) return;
       const colW = this._wrapEl.clientWidth || pageW;
       const k = Math.min(1, colW / pageW);
       const pad = 2 * (11 / 297) * pageH;
@@ -158,6 +210,7 @@ export default class App extends React.Component<any, any> {
     }, 30);
   }
   componentWillUnmount() {
+    if (this._offRoute) this._offRoute();
     window.removeEventListener('keydown', this._kd);
     if (this._unsub) this._unsub();
     if (this._mq) this._mq.removeEventListener('change', this._mqf);
@@ -168,7 +221,7 @@ export default class App extends React.Component<any, any> {
 
   mode() { return this.state.mode === null ? (this.props.defaultMode || 'home') : this.state.mode; }
   loadCases() {
-    return store.getJson('adrCases.v1', []);
+    return this.ls('adrCases.v1');
   }
   saveCases(list) {
     store.setJson('adrCases.v1', list);
@@ -197,7 +250,8 @@ export default class App extends React.Component<any, any> {
       adrType: this.sev2Eff().type, serious: this.sev2Eff().serious.length > 0
     };
   }
-  ls(k, d) { return store.getJson(k, d); }
+  /** อ่านจากที่เก็บ ผ่านตัวปรับรูปแบบของแต่ละชุด (ข้อมูลเพี้ยนจากไฟล์สำรองเก่า/แก้ด้วยมือ ไม่ทำให้หน้าจอล่ม) */
+  ls(k) { return NORMALIZERS[k](store.getJson(k, null)); }
   lsSet(k, v, stKey) { store.setJson(k, v); this.setState({[stKey]: v}); }
   fyStart() { const n = new Date(); return new Date(n.getMonth() >= 9 ? n.getFullYear() : n.getFullYear() - 1, 9, 1); }
   stdEvidence() {
@@ -267,11 +321,11 @@ export default class App extends React.Component<any, any> {
       + '<style>@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font-family:"IBM Plex Sans Thai",sans-serif;color:#16211F;font-size:9.5pt;margin:0;line-height:1.5}'
       + 'h1{font-size:15pt;margin:0 0 2px}h2{font-size:11pt;margin:16px 0 6px}.tag{font-size:9pt;font-weight:600;color:#0F5D57;background:#E4EFEC;padding:2px 8px;border-radius:5px;margin-left:6px}'
       + 'table{width:100%;border-collapse:collapse}td,th{border:1px solid #d5d5d5;padding:5px 6px;text-align:left;vertical-align:top}th{background:#E4EFEC;font-size:9pt}tr{page-break-inside:avoid}'
-      + '.lv td{background:#F4F1EA;font-weight:700}.m{font-family:"IBM Plex Mono",monospace}.ev{color:#0F5D57;font-size:8.5pt;margin-top:3px}.note{color:#6B7B77;font-size:8.5pt;margin-top:2px}.ok{color:#2E7D5B;font-weight:700}'
-      + '.sub{color:#6B7B77;font-size:9pt}.sign{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:28px;font-size:9.5pt;color:#6B7B77}.sign div{border-top:1px solid #999;padding-top:5px}</style></head><body>'
+      + '.lv td{background:#F4F1EA;font-weight:700}.m{font-family:"IBM Plex Mono",monospace}.ev{color:#0F5D57;font-size:8.5pt;margin-top:3px}.note{color:#566763;font-size:8.5pt;margin-top:2px}.ok{color:#2E7D5B;font-weight:700}'
+      + '.sub{color:#566763;font-size:9pt}.sign{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:28px;font-size:9.5pt;color:#566763}.sign div{border-top:1px solid #999;padding-top:5px}</style></head><body>'
       + '<div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #16211F;padding-bottom:8px">'
       + '<div><h1>สรุปหลักฐานการดำเนินงานมาตรฐานความปลอดภัยด้านยา ข้อ 3 และข้อ 9</h1><div class="sub">อ้างอิง ' + esc(STD_SRC) + '</div></div>'
-      + '<div class="sub" style="text-align:right">' + esc(this.props.hospitalName || 'โรงพยาบาลกรงปินัง') + '<br>พิมพ์ ' + this.fmtD(new Date().toISOString().slice(0, 16), false) + '</div></div>'
+      + '<div class="sub" style="text-align:right">' + esc(this.props.hospitalName || 'โรงพยาบาลกรงปินัง') + '<br>พิมพ์ ' + this.fmtD(localMinute(), false) + '</div></div>'
       + block
       + '<h2>การนำเสนอคณะกรรมการ (ข้อ 9 · 3.6)</h2><div>' + esc(ptc) + '</div>'
       + '<h2>การทบทวนแหล่งข้อมูลอ้างอิง (ข้อ 3 · 3.3)</h2><table><tr><th>หมวด</th><th>แนวทางที่ใช้</th><th style="width:16%">ทบทวนล่าสุด</th></tr>'
@@ -279,10 +333,10 @@ export default class App extends React.Component<any, any> {
       + '<div class="sign"><div>ผู้รับผิดชอบมาตรฐาน (เภสัชกร) / วันที่</div><div>หัวหน้ากลุ่มงานเภสัชกรรมและคุ้มครองผู้บริโภค / วันที่</div></div>'
       + '<script>window.onload=function(){setTimeout(function(){window.print()},400)}<\/script></body></html>';
     const w = window.open('', '_blank');
-    if (!w) { window.alert('เบราว์เซอร์บล็อกหน้าต่างใหม่ — อนุญาต pop-up แล้วกดพิมพ์อีกครั้ง'); return; }
+    if (!w) { toast('เบราว์เซอร์บล็อกหน้าต่างใหม่ — อนุญาต pop-up แล้วกดพิมพ์อีกครั้ง'); return; }
     w.document.open(); w.document.write(html); w.document.close();
   }
-  loadCqi() { return store.getJson('adrCqi.v1', []); }
+  loadCqi() { return this.ls('adrCqi.v1'); }
   saveCqi(list) { store.setJson('adrCqi.v1', list); this.setState({cqi: list}); }
   qKey(month) { const [y, m] = month.split('-').map(Number); return y + '-Q' + (Math.floor((m - 1) / 3) + 1); }
   qLabel(k) { const [y, q] = k.split('-Q'); return 'Q' + q + '/' + String(Number(y) + 543).slice(2); }
@@ -309,7 +363,7 @@ export default class App extends React.Component<any, any> {
     markBackup();
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = url; a.download = 'ADR-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+    a.href = url; a.download = 'ADR-backup-' + localDay() + '.json';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1500);
   }
@@ -329,7 +383,7 @@ export default class App extends React.Component<any, any> {
   }
   /** ดึงข้อมูลที่บันทึกไว้จาก store เข้า state (หลังนำเข้าไฟล์ หรือหลัง sync รวมข้อมูลจากเครื่องอื่น) */
   refreshFromStore() {
-    this.setState({cases: this.loadCases(), cqi: this.loadCqi(), stdA: this.ls('stdAssess.v1', {}), infoLog: this.ls('infoEval.v1', []), intLog: this.ls('intensive.v1', []), ptcLog: this.ls('ptcMeet.v1', []), wlLog: this.ls('workload.v1', [])});
+    this.setState({cases: this.loadCases(), cqi: this.loadCqi(), stdA: this.ls('stdAssess.v1'), infoLog: this.ls('infoEval.v1'), intLog: this.ls('intensive.v1'), ptcLog: this.ls('ptcMeet.v1'), wlLog: this.ls('workload.v1')});
   }
   printQuarterReport() {
     const R = this.registry(), T = this.quarterTrend(), cq = this.loadCqi();
@@ -362,12 +416,12 @@ export default class App extends React.Component<any, any> {
       + '<style>@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font-family:"IBM Plex Sans Thai",sans-serif;color:#16211F;font-size:11pt;margin:0}'
       + 'h1{font-size:16pt;margin:0 0 2px}h2{font-size:11.5pt;margin:14px 0 6px;padding-bottom:3px;border-bottom:1px solid #ccc}'
       + 'table{width:100%;border-collapse:collapse;font-size:10pt}td,th{border:1px solid #d5d5d5;padding:5px 7px;text-align:left;vertical-align:top}th{background:#E4EFEC}'
-      + '.m{font-family:"IBM Plex Mono",monospace}.sub{color:#6B7B77;font-size:9.5pt}.bars{display:flex;gap:10px;align-items:flex-end;height:90px;margin-top:6px}'
+      + '.m{font-family:"IBM Plex Mono",monospace}.sub{color:#566763;font-size:9.5pt}.bars{display:flex;gap:10px;align-items:flex-end;height:90px;margin-top:6px}'
       + '.bar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;height:100%;font-size:9pt}.bar i{display:block;width:70%;background:#0F5D57;border-radius:3px 3px 0 0}'
-      + '.sign{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:26px;font-size:10pt;color:#6B7B77}.sign div{border-top:1px solid #999;padding-top:5px}</style></head><body>'
+      + '.sign{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:26px;font-size:10pt;color:#566763}.sign div{border-top:1px solid #999;padding-top:5px}</style></head><body>'
       + '<div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #16211F;padding-bottom:8px">'
       + '<div><h1>รายงานสรุปอาการไม่พึงประสงค์จากการใช้ยา ' + this.qLabel(qk) + '</h1><div class="sub">เสนอคณะกรรมการเภสัชกรรมและการบำบัด (PTC) · มาตรฐานความปลอดภัยด้านยา ข้อ 9</div></div>'
-      + '<div class="sub" style="text-align:right">' + esc(this.props.hospitalName || 'โรงพยาบาลกรงปินัง') + '<br>พิมพ์ ' + this.fmtD(now.toISOString().slice(0, 16), false) + '</div></div>'
+      + '<div class="sub" style="text-align:right">' + esc(this.props.hospitalName || 'โรงพยาบาลกรงปินัง') + '<br>พิมพ์ ' + this.fmtD(localMinute(now), false) + '</div></div>'
       + '<h2>1. ตัวชี้วัดไตรมาสนี้</h2><table><tr><th>ตัวชี้วัด</th><th style="width:30%">ผล</th><th style="width:24%">หมายเหตุ</th></tr>'
       + kpi.map(k => '<tr><td>' + k[0] + '</td><td class="m">' + k[1] + '</td><td class="sub">' + k[2] + '</td></tr>').join('') + '</table>'
       + '<h2>2. แนวโน้มรายไตรมาส</h2><table><tr><th>ไตรมาส</th>' + T.map(t => '<th class="m">' + t.label + '</th>').join('') + '</tr>'
@@ -442,7 +496,7 @@ export default class App extends React.Component<any, any> {
     const blob = new Blob([csv], {type: 'text/csv;charset=utf-8'});
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = url; a.download = 'ADR-registry-' + new Date().toISOString().slice(0, 10) + '.csv';
+    a.href = url; a.download = 'ADR-registry-' + localDay() + '.csv';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1500);
   }
@@ -453,7 +507,16 @@ export default class App extends React.Component<any, any> {
       naranjo: {}, reactionType: '', outcome: 'recovering', pharmNote: '', seq: 3, altCauses: [], altNote: '', crit: {}, prev: {}, triggers: [],
       pharmSign: '', doctorSign: '', rep: {medErr: '', medErrNo: '', hpvc: '', hpvcDate: '', rcaCat: [], rcaCause: '', rcaPlan: '', rcaOwner: ''}, sev2: {type: '', serious: []}};
   }
-  openCaseData(c) { this.setState(Object.assign({adrView: 'edit', adrTab: 'fill'}, this.caseDefaults(), c.data), () => { this._savedSig = JSON.stringify(this.caseSnapshot()); }); }
+  async openCaseData(c) {
+    if (this.isDirty()) {
+      const r = await ask({title: 'ฟอร์มมีข้อมูลที่ยังไม่ได้บันทึก', body: 'ถ้าเปิดเคสนี้ ข้อมูลที่กรอกค้างไว้จะถูกแทนที่',
+        options: [{id: 'open', label: 'ทิ้งข้อมูลที่ค้าง แล้วเปิดเคส', tone: 'danger'}], cancel: 'กลับไปที่ฟอร์ม'});
+      if (r !== 'open') return false;
+    }
+    this._openCid = String(c.cid ?? c.id);
+    this.setState(Object.assign({mode: 'adr', adrView: 'edit', adrTab: 'fill', caseListOpen: false, regOpen: false}, this.caseDefaults(), normalizeCaseData(c.data)), () => { this._savedSig = JSON.stringify(this.caseSnapshot()); });
+    return true;
+  }
   /** ค่าที่ใช้จริงของ ชนิด ADR / serious / HPVC (เภสัชกรเลือกเองมีผลเหนือค่าอัตโนมัติ) */
   sev2Eff() {
     const st = this.state;
@@ -468,17 +531,60 @@ export default class App extends React.Component<any, any> {
       adrScale: s.adrScale, altCauses: s.altCauses, altNote: s.altNote, crit: s.crit,
       prev: s.prev, triggers: s.triggers, pharmSign: s.pharmSign, doctorSign: s.doctorSign, rep: s.rep, sev2: s.sev2};
   }
+  /** มีข้อมูลในฟอร์มที่ยังไม่ได้บันทึกหรือไม่ */
+  isDirty() { const s = this.caseSnapshot(); return isMeaningful(s) && JSON.stringify(s) !== this._savedSig; }
   async saveCase() {
-    const s = this.state;
-    const label = (s.pt.name || s.pt.hn || 'เคสไม่ระบุชื่อ') + (s.pt.hn && s.pt.name ? ' · HN ' + s.pt.hn : '');
-    const entry = {id: Date.now(), label, saved: new Date().toISOString().slice(0, 16), data: this.caseSnapshot(), sum: this.caseSummary()};
-    // ผู้ป่วยเดิม (ป้ายชื่อตรง หรือ HN ตรง แม้เคสเดิมมาจากเครื่องอื่นที่ไม่มีชื่อ) → แก้เคสเดิม ไม่เพิ่มซ้ำ
-    const hit = await findSameCase(this.loadCases(), label, s.pt.hn, loadSettings().salt);
-    this.saveCases(upsertCase(this.loadCases(), entry, hit).slice(0, 1000));
-    this.clearDraft();                                  // บันทึกเคสแล้ว ร่างไม่จำเป็นอีก
-    this._savedSig = JSON.stringify(entry.data);
-    this.setState({savedFlash: true});
-    clearTimeout(this._sf); this._sf = setTimeout(() => this.setState({savedFlash: false}), 1800);
+    if (this._saving) return;                            // กดซ้ำเร็ว ๆ ไม่ให้ได้สองเคส
+    this._saving = true;
+    try {
+      const s = this.state;
+      const label = (s.pt.name || s.pt.hn || UNNAMED) + (s.pt.hn && s.pt.name ? ' · HN ' + s.pt.hn : '');
+      const entry = {id: Date.now(), label, saved: localMinute(), data: this.caseSnapshot(), sum: this.caseSummary()};
+      // แก้เคสที่เปิดอยู่ → บันทึกทับได้ · ผู้ป่วยเดิมที่กรอกฟอร์มใหม่ → ถามก่อน (ผู้ป่วยหนึ่งคนอาจแพ้ยามากกว่าหนึ่งครั้ง)
+      const plan = await planSave(this.loadCases(), label, s.pt.hn, this._openCid, loadSettings().salt, {name: s.pt.name, drugs: (entry.sum || {}).drugs});
+      let hit = plan.kind === 'update' ? plan.hit : undefined;
+      if (plan.kind === 'ask') {
+        const old = plan.hit, drugs = ((old.sum || {}).drugs || []).join(', ') || 'ไม่ระบุยา';
+        const changed = plan.why !== 'same-patient';
+        const r = await ask({
+          title: plan.why === 'changed-drugs' ? 'ยาในฟอร์มไม่ตรงกับเคสที่เปิดอยู่' : changed ? 'ฟอร์มนี้เปลี่ยนเป็นผู้ป่วยคนอื่น' : 'ผู้ป่วยรายนี้มีเคสอยู่แล้ว',
+          body: (changed ? 'เคสที่เปิดมา: ' : 'เคสเดิม: ') + drugs + ' · บันทึกเมื่อ ' + this.fmtD(old.saved, false),
+          options: changed
+            ? [{id: 'new', label: 'บันทึกเป็นเคสใหม่', hint: 'เคสเดิมไม่เปลี่ยน', tone: 'pri'}, {id: 'over', label: 'บันทึกทับเคสที่เปิดมา', hint: plan.why === 'changed-drugs' ? 'ใช้เมื่อแก้ชื่อยาที่กรอกผิด' : 'ใช้เมื่อแก้ชื่อหรือ HN ที่พิมพ์ผิด'}]
+            : [{id: 'over', label: 'แก้ไขเคสเดิม', hint: 'ข้อมูลเดิมถูกแทนด้วยฟอร์มนี้', tone: 'pri'}, {id: 'new', label: 'บันทึกเป็นเคสใหม่', hint: 'แพ้ยาอีกเหตุการณ์หนึ่ง เก็บไว้ทั้งสองเคส'}]});
+        if (!r) return;
+        hit = r === 'over' ? old : undefined;
+      }
+      this.saveCases(upsertCase(this.loadCases(), entry, hit));
+      this._openCid = String(entry.cid);
+      this.clearDraft();                                  // บันทึกเคสแล้ว ร่างไม่จำเป็นอีก
+      this._savedSig = JSON.stringify(entry.data);
+      this.setState({savedFlash: true});
+      toast(hit ? 'บันทึกการแก้ไขเคสแล้ว' : 'บันทึกเคสใหม่แล้ว', {key: 'save'});
+      clearTimeout(this._sf); this._sf = setTimeout(() => this.setState({savedFlash: false}), 1800);
+    } finally { this._saving = false; }
+  }
+  /** ล้างฟอร์มเพื่อเริ่มเคสใหม่ — กดเลิกทำได้ */
+  clearForm() {
+    const snap = this.caseSnapshot(), cid = this._openCid, sig = this._savedSig, had = isMeaningful(snap);
+    this._openCid = null; this._savedSig = undefined;
+    this.setState(Object.assign({critOpen: ''}, this.caseDefaults(), {pharmSign: userDisplay()}), () => this.clearDraft());
+    if (had) toast('ล้างฟอร์มแล้ว', {key: 'form', action: {label: 'เลิกทำ', run: () => { this._openCid = cid; this._savedSig = sig; this.setState(snap); }}});
+  }
+  /** ล้างช่องกรอกของเครื่องคำนวณเพื่อเริ่มผู้ป่วยรายใหม่ (เลิกทำได้) */
+  resetInputs(blank) {
+    const old = {}; Object.keys(blank).forEach(k => { old[k] = this.state[k]; });
+    const real = blank.tbReal || blank.wReal ? {} : null;
+    this.setState(blank);
+    toast('ล้างค่าเดิมแล้ว', {key: 'reset', action: {label: 'เลิกทำ', run: () => this.setState(Object.assign(old, real))}});
+  }
+  /** ลบรายการในทะเบียน พร้อมปุ่มเลิกทำ (ใส่กลับตำแหน่งเดิม) */
+  removeRow(key, stKey, match, what) {
+    const list = this.ls(key), i = list.findIndex(match);
+    if (i < 0) return;
+    const item = list[i];
+    this.lsSet(key, list.filter((_, j) => j !== i), stKey);
+    toast('ลบ' + what + 'แล้ว', {action: {label: 'เลิกทำ', run: () => { const cur = this.ls(key); if (cur.some(match)) return; cur.splice(Math.min(i, cur.length), 0, item); this.lsSet(key, cur, stKey); }}});
   }
 
   /* ---------- calculator ---------- */
@@ -502,6 +608,7 @@ export default class App extends React.Component<any, any> {
   }
   neg() {
     let e = this.state.entry;
+    if (!isFinite(parseFloat(e)) && e !== '') return this.clear();
     if (e === '' || e === '0') e = '-0'; else e = e.charAt(0) === '-' ? e.slice(1) : '-' + e;
     this.setState({entry: e, done: false});
   }
@@ -624,7 +731,13 @@ export default class App extends React.Component<any, any> {
     list.push(Object.assign({id: this.state.seq + 1}, blank));
     this.setState({[key]: list, seq: this.state.seq + 1});
   }
-  delRow(key, id) { this.setState({[key]: this.state[key].filter(r => r.id !== id)}); }
+  delRow(key, id) {
+    const list = this.state[key], i = list.findIndex(r => r.id === id), row = list[i];
+    if (i < 0) return;
+    this.setState({[key]: list.filter(r => r.id !== id)});
+    const text = row.name || row.desc;                     // แถวว่างไม่ต้องแจ้ง
+    if (text) toast('ลบแถว "' + text + '" แล้ว', {key: 'row', action: {label: 'เลิกทำ', run: () => { const cur = this.state[key].slice(); if (cur.some(r => r.id === id)) return; cur.splice(Math.min(i, cur.length), 0, row); this.setState({[key]: cur}); }}});
+  }
   setRow(key, id, field, val) {
     this.setState({[key]: this.state[key].map(r => r.id === id ? Object.assign({}, r, {[field]: val}) : r)});
   }
@@ -734,7 +847,7 @@ export default class App extends React.Component<any, any> {
     const st = this.state, W = 34, wt = st.adrScale === 'hour';
     const pad = (s, n) => { s = String(s); return s.length >= n ? s.slice(0, n) : s + new Array(n - s.length + 1).join(' '); };
     const col = (t) => Math.max(0, Math.min(W - 1, Math.round((t - sp.lo) / sp.w * (W - 1))));
-    const L = ['TIMELINE ' + this.fmtD(new Date(sp.lo).toISOString().slice(0, 16), false) + ' - ' + this.fmtD(new Date(sp.hi).toISOString().slice(0, 16), false)];
+    const L = ['TIMELINE ' + this.fmtD(localMinute(sp.lo), false) + ' - ' + this.fmtD(localMinute(sp.hi), false)];
     st.drugs.forEach(d => {
       const a = this.parseD(d.start);
       if (!a || !d.name) return;
@@ -767,7 +880,7 @@ export default class App extends React.Component<any, any> {
   hosxpNote() {
     const st = this.state, n = this.naranjoScore(), wt = st.adrScale === 'hour';
     const L = [];
-    L.push('[ADR ASSESSMENT] ' + this.fmtD(new Date().toISOString().slice(0, 16), false));
+    L.push('[ADR ASSESSMENT] ' + this.fmtD(localMinute(), false));
     if (st.pt.hn || st.pt.name) L.push('ผู้ป่วย: ' + [st.pt.name, st.pt.hn ? 'HN ' + st.pt.hn : '', st.pt.age ? 'อายุ ' + st.pt.age + ' ปี' : '', st.pt.sex].filter(Boolean).join(' / '));
     const sus = st.drugs.filter(d => d.suspect && d.name);
     if (sus.length) L.push('Suspected drug: ' + sus.map(d => d.name + (d.dose ? ' ' + d.dose : '') + (d.route ? ' ' + d.route : '')).join(', '));
@@ -820,11 +933,12 @@ export default class App extends React.Component<any, any> {
       <BackupBar hasData={['adrCases.v1','adrCqi.v1','infoEval.v1','intensive.v1','ptcMeet.v1','workload.v1'].some(k => (store.getJson(k, []) || []).length > 0) || Object.keys(store.getJson('stdAssess.v1', {}) || {}).length > 0} onBackup={() => this.backupJson()} />
       <View v={this.renderVals()} />
       <CaseListModal cases={this.state.cases || []} initialFlag={this.state.caseListFlag || 'all'} open={!!this.state.caseListOpen} close={() => this.setState({caseListOpen: false})}
-        onOpen={(c) => this.openCaseData(c)}
+        onOpen={(c) => { void this.openCaseData(c); }}
         onDelete={(c) => this.saveCases(this.loadCases().filter(x => x.id !== c.id))}
         onRestore={(c) => this.saveCases(this.loadCases().filter(x => x.id !== c.id).concat([c]).sort((a, b) => String(b.saved).localeCompare(String(a.saved))))} />
       <BottomNav mode={mode} go={(m) => this.setState({mode: m})} />
       {mode === 'adr' && <AdrTabs tab={this.state.adrTab || 'fill'} set={(t) => this.setState({adrTab: t})} />}
+      <SearchHost go={this.goPath} />
     </>);
   }
 
@@ -836,7 +950,7 @@ export default class App extends React.Component<any, any> {
       showDisclaimer: this.props.showDisclaimer !== false,
       isHome: mode === 'home',
       isCalc: mode === 'calc', isTB: mode === 'tb', isWarf: mode === 'warf', isADR: mode === 'adr', isPed: mode === 'ped', isStd: mode === 'std', isGuide: mode === 'gl',
-      goHome: () => this.setState({mode: 'home'}),
+      goHome: () => this.setState({mode: 'home'}), mode, go: (m) => this.setState({mode: m}), goPath: this.goPath,
       homeCalc: [
         {id:'tb', code:'M-01', title:'ขนาดยาวัณโรค', sub:'Active TB สูตร 2HRZE/4HR และวัณโรคระยะแฝง 3HP คำนวณจำนวนเม็ดตามน้ำหนัก', ref:'แนวทางวัณโรคไทย 2564', accent:'#0F5D57', tint:'#E4EFEC', glyph:'TB'},
         {id:'warf', code:'M-02', title:'ปรับขนาด Warfarin', sub:'ปรับขนาดยาตามค่า INR และจัดตารางยารายสัปดาห์ที่ผู้ป่วยกินง่าย', ref:'สมาคมแพทย์โรคหัวใจฯ', accent:'#B5581F', tint:'#F7EBE2', glyph:'INR'},
@@ -943,6 +1057,8 @@ export default class App extends React.Component<any, any> {
       v.pdHasW = w > 0 || !!reg.fixedDose;
 
       Object.assign(v, computePediatric({drug, reg, w, age, daysVal: v.pdDaysVal}));
+      v.pdTsp = teaspoonText(v.pdTsp);
+      v.barPed = {text: summaryPed(v, st), reset: st.pdWeight || st.pdAge ? () => this.resetInputs({pdWeight: '', pdAge: '', pdDays: ''}) : undefined};
     })();
 
     /* calculator */
@@ -969,7 +1085,7 @@ export default class App extends React.Component<any, any> {
 
     /* TB */
     v.weight = st.weight;
-    v.setWeight = (e) => this.setState({weight: e.target.value});
+    v.setWeight = (e) => this.setState({weight: e.target.value, tbReal: true});
     const ageL = st.tbTrack === 'ltbi' ? ['อายุ > 14 ปี', 'อายุ 2–14 ปี'] : ['ผู้ใหญ่', 'เด็ก'];
     v.ageOpts = [this.seg(st.ageGroup === 'adult', ageL[0], '', () => this.setState({ageGroup: 'adult'})),
                  this.seg(st.ageGroup === 'child', ageL[1], '', () => this.setState({ageGroup: 'child'}))];
@@ -1018,10 +1134,13 @@ export default class App extends React.Component<any, any> {
           fw: wtNow > 0 && wtNow < 30 ? '600' : '400', mark: ''}];
     v.tbTotalTxt = tb ? (Math.round(tb.totalTabs * 2) / 2) + ' เม็ด/แคปซูล · ทานพร้อมกันครั้งเดียว' : '';
 
+    v.barTb = {text: summaryTb(v, st), sample: st.tbReal || v.tbEmpty ? '' : 'น้ำหนัก ' + st.weight + ' กก.', confirm: () => this.setState({tbReal: true}),
+      reset: st.weight ? () => this.resetInputs({weight: '', factors: [], ageGroup: 'adult', phase: 'intensive', tbReal: true}) : undefined};
+
     /* Warfarin */
     v.wDose = st.wDose; v.inr = st.inr;
-    v.setWDose = (e) => this.setState({wDose: e.target.value});
-    v.setInr = (e) => this.setState({inr: e.target.value});
+    v.setWDose = (e) => this.setState({wDose: e.target.value, wReal: true});
+    v.setInr = (e) => this.setState({inr: e.target.value, wReal: true});
     const tgt = st.wTarget === 'mech' ? [2.5, 3.5] : [2.0, 3.0];
     v.targetOpts = [this.seg(st.wTarget === 'std', '2.0 – 3.0', 'ทั่วไป · AF, VTE', () => this.setState({wTarget: 'std'})),
                     this.seg(st.wTarget === 'mech', '2.5 – 3.5', 'ลิ้นหัวใจเทียมกลไก', () => this.setState({wTarget: 'mech'}))];
@@ -1131,6 +1250,8 @@ export default class App extends React.Component<any, any> {
       v.wBandBg = '#FFFFFF'; v.wBandBd = C.line; v.wBandFg = C.mut;
       v.wBandLabel = ''; v.wAction = ''; v.wDetail = ''; v.wNewDose = ''; v.wDelta = ''; v.wRecheck = '';
     }
+    v.barWarf = {text: summaryWarf(v, st), sample: st.wReal || v.wEmpty ? '' : 'ขนาดเดิม ' + st.wDose + ' mg/wk, INR ' + st.inr, confirm: () => this.setState({wReal: true}),
+      reset: st.wDose || st.inr ? () => this.resetInputs({wDose: '', inr: '', bleeding: 'none', wTarget: 'std', noHalf: false, blockDays: false, wReal: true}) : undefined};
 
     /* ---- calculator sub-tabs ---- */
     v.toolTabs = [['calc','เครื่องคิดเลข'],['date','คำนวณวันที่'],['insulin','Insulin']].map(([id, label]) => {
@@ -1369,7 +1490,7 @@ export default class App extends React.Component<any, any> {
           lat, latFg: /หลังเกิดอาการ/.test(lat) ? C.mut : C.danger,
           left: l + '%', width: Math.max(r - l, 1.2) + '%',
           bg: d.suspect ? x.color : 'rgba(22,33,31,.22)',
-          nameFg: d.suspect ? '#16211F' : '#6B7B77',
+          nameFg: d.suspect ? '#16211F' : '#566763',
           nameFw: d.suspect ? '600' : '500',
           rowBg: d.suspect ? 'rgba(179,38,30,.045)' : 'transparent',
           tag: d.suspect ? 'ยาที่สงสัย' : 'ใช้ร่วม',
@@ -1439,7 +1560,7 @@ export default class App extends React.Component<any, any> {
       });
       v.axisStart = v.tlTicks.length ? v.tlTicks[0].label : '';
       v.axisEnd = v.tlTicks.length ? v.tlTicks[v.tlTicks.length - 1].label : '';
-      v.tlRange = this.fmtD(new Date(sp.lo).toISOString().slice(0, 16), false) + ' – ' + this.fmtD(new Date(sp.hi).toISOString().slice(0, 16), false);
+      v.tlRange = this.fmtD(localMinute(sp.lo), false) + ' – ' + this.fmtD(localMinute(sp.hi), false);
       v.hasBands = v.tlBands.length > 0;
       v.hasLabsTl = v.tlLabs.length > 0;
     }
@@ -1534,7 +1655,7 @@ export default class App extends React.Component<any, any> {
       const on = xEff.type === k;
       return {lab: l + (on && xEff.typeAuto ? ' · อัตโนมัติ' : ''), d: on && xEff.typeAuto ? 'เติมให้จาก: ' + xEff.typeWhy + ' (กดเลือกใหม่เพื่อแก้)' : d,
         go: () => on ? xSetSv({type: '', typeOff: true}) : xSetSv({type: k, typeOff: false}),
-        fg: on ? '#FFFFFF' : '#16211F', dFg: on ? 'rgba(255,255,255,.8)' : '#6B7B77', bg: on ? '#0F5D57' : '#FFFFFF', bd: on ? '#0F5D57' : 'rgba(22,33,31,.14)'};
+        fg: on ? '#FFFFFF' : '#16211F', dFg: on ? 'rgba(255,255,255,.8)' : '#566763', bg: on ? '#0F5D57' : '#FFFFFF', bd: on ? '#0F5D57' : 'rgba(22,33,31,.14)'};
     });
     v.seriousOpts = SERIOUS.map(k => {
       const on = xEff.serious.indexOf(k) >= 0, why = xEff.seriousAuto[k];
@@ -1551,10 +1672,10 @@ export default class App extends React.Component<any, any> {
     v.sheetAdrType = (xEff.type ? 'Type ' + xEff.type : 'ยังไม่จำแนก type') + ' · ' + v.seriousTxt;
 
     /* registry extra tabs */
-    const xToday = new Date().toISOString().slice(0, 10);
+    const xToday = localDay();
     const xInfo = st.infoLog || [];
     v.infoRows = xInfo.slice(0, 50).map(x => ({d: this.fmtD(x.date, false), who: x.who, topic: x.topic, how: x.how, und: String(x.und), sat: String(x.sat),
-      del: () => this.lsSet('infoEval.v1', (st.infoLog || []).filter(y => y.id !== x.id), 'infoLog')}));
+      del: () => this.removeRow('infoEval.v1', 'infoLog', y => y.id === x.id, 'บันทึกการให้ข้อมูล')}));
     v.hasInfo = xInfo.length > 0; v.noInfo = xInfo.length === 0;
     const xAvg = (k) => xInfo.length ? (xInfo.reduce((a, x) => a + (Number(x[k]) || 0), 0) / xInfo.length).toFixed(1) : '—';
     v.infoStats = [{k:'ครั้งที่ให้ข้อมูล', v: String(xInfo.length)}, {k:'บุคลากร / ผู้รับบริการ', v: xInfo.filter(x => x.who === 'บุคลากรทางการแพทย์').length + ' / ' + xInfo.filter(x => x.who !== 'บุคลากรทางการแพทย์').length}, {k:'ความเข้าใจเฉลี่ย', v: xAvg('und') + ' / 5'}, {k:'ความพึงพอใจเฉลี่ย', v: xAvg('sat') + ' / 5'}];
@@ -1580,7 +1701,7 @@ export default class App extends React.Component<any, any> {
         stFg: x.status === 'พบ ADR' ? '#B3261E' : (x.status === 'ติดตามอยู่' ? '#A66A00' : '#2E7D5B'),
         stBg: x.status === 'พบ ADR' ? '#FBEAE8' : (x.status === 'ติดตามอยู่' ? '#FBF1DE' : '#EAF4EE'),
         cycle: () => { const list = (st.intLog || []).map(y => y.id === x.id ? Object.assign({}, y, {status: xSTS[(xSTS.indexOf(y.status) + 1) % xSTS.length]}) : y); this.lsSet('intensive.v1', list, 'intLog'); },
-        del: () => this.lsSet('intensive.v1', (st.intLog || []).filter(y => y.id !== x.id), 'intLog')};
+        del: () => this.removeRow('intensive.v1', 'intLog', y => y.id === x.id, 'รายการติดตาม')};
     });
     v.hasInt = xItl.length > 0; v.noInt = xItl.length === 0;
     v.intStats = INT_GROUPS.map(g => ({k: g.split(' (')[0], v: String(xItl.filter(x => x.group === g).length)}));
@@ -1600,10 +1721,15 @@ export default class App extends React.Component<any, any> {
     v.anonMark = st.anonCsv ? '✓' : '';
     v.anonBg = st.anonCsv ? '#0F5D57' : '#FFFFFF';
     v.toggleAnon = () => this.setState({anonCsv: !st.anonCsv});
-    v.clearAll = () => {
-      if (!window.confirm('ลบข้อมูลทั้งหมดในเครื่องนี้ (ทะเบียน ADR, CQI, intensive monitoring, การให้ข้อมูลด้านยา, การประเมินตนเอง)? ควรสำรองไฟล์ก่อน')) return;
-      store.clearLocal();
-      this.setState({cases: [], cqi: [], infoLog: [], intLog: [], ptcLog: [], stdA: {}, wlLog: [], importMsg: 'ลบข้อมูลทั้งหมดแล้ว'});
+    v.clearAll = async () => {
+      const n = (st.cases || []).length;
+      const ok = await confirmDanger('ลบข้อมูลทั้งหมดในเครื่องนี้?', 'ทะเบียน ADR ' + n + ' เคส, CQI, intensive monitoring, การให้ข้อมูลด้านยา, ภาระงาน, วันประชุม PTC, การประเมินตนเอง และร่างที่กรอกค้าง จะถูกลบและกู้คืนไม่ได้ ควรสำรองไฟล์ก่อน ข้อมูลที่ซิงก์ไว้ใน Google Sheets ไม่ถูกลบ', 'ลบทั้งหมด');
+      if (!ok) return;
+      await store.clearLocal();
+      this._openCid = null; this._savedSig = undefined; this.clearDraft();
+      this.setState(Object.assign({}, this.caseDefaults(), {infoNew: null, intNew: null, wlDraft: null, cqiEdit: null, importMsg: 'ลบข้อมูลทั้งหมดแล้ว'}));
+      this.refreshFromStore();
+      toast('ลบข้อมูลทั้งหมดในเครื่องนี้แล้ว');
     };
 
     /* standards page */
@@ -1617,7 +1743,7 @@ export default class App extends React.Component<any, any> {
         if (g.indexOf('reg:') === 0) return this.setState({mode: 'adr', regOpen: true, regTab: g.slice(4)});
         this.setState({mode: g});
       };
-      const KIND = {app: ['แอปรองรับ', '#0F5D57', '#E4EFEC'], doc: ['เอกสารโรงพยาบาล', '#6B7B77', 'rgba(22,33,31,.06)'], both: ['แอป + เอกสาร', '#A66A00', '#FBF1DE']};
+      const KIND = {app: ['แอปรองรับ', '#0F5D57', '#E4EFEC'], doc: ['เอกสารโรงพยาบาล', '#566763', 'rgba(22,33,31,.06)'], both: ['แอป + เอกสาร', '#A66A00', '#FBF1DE']};
       v.stdBlocks = STD.map(sd => {
         let reached = 0, stop = false;
         const levels = sd.levels.map(L => {
@@ -1651,7 +1777,7 @@ export default class App extends React.Component<any, any> {
       const ptc = (st.ptcLog || []).slice().sort();
       const fy = this.fyStart();
       v.ptcRows = ptc.map(d => ({d: this.fmtD(d, false), inFy: new Date(d) >= fy, fyTag: new Date(d) >= fy ? 'ปีงบนี้' : '',
-        del: () => this.lsSet('ptcMeet.v1', (st.ptcLog || []).filter(x => x !== d), 'ptcLog')}));
+        del: () => this.removeRow('ptcMeet.v1', 'ptcLog', x => x === d, 'วันประชุม')}));
       v.hasPtc = ptc.length > 0;
       v.ptcDate = st.ptcDate || '';
       v.setPtcDate = (e) => this.setState({ptcDate: e.target.value});
@@ -1667,13 +1793,13 @@ export default class App extends React.Component<any, any> {
       const on = rep[key] === val;
       return {lab, go: () => setRep({[key]: on ? '' : val}), fg: on ? '#FFFFFF' : '#3E4F4C', bg: on ? onBg : '#FFFFFF', bd: on ? onBg : 'rgba(22,33,31,.14)'};
     };
-    v.medErrOpts = [opt('medErr', 'yes', 'รายงานแล้ว', '#0F5D57'), opt('medErr', 'no', 'ยังไม่รายงาน', '#A66A00'), opt('medErr', 'na', 'ไม่เข้าข่าย', '#6B7B77')];
+    v.medErrOpts = [opt('medErr', 'yes', 'รายงานแล้ว', '#0F5D57'), opt('medErr', 'no', 'ยังไม่รายงาน', '#A66A00'), opt('medErr', 'na', 'ไม่เข้าข่าย', '#566763')];
     const hEff = this.hpvcEff();
     const hopt = (val, lab, onBg) => {
       const on = hEff.value === val, auto = on && hEff.auto;
       return {lab: lab + (auto ? ' · อัตโนมัติ (type B / serious)' : ''), go: () => setRep({hpvc: (on && !auto) ? '' : val}), fg: on ? '#FFFFFF' : '#3E4F4C', bg: on ? onBg : '#FFFFFF', bd: on ? onBg : 'rgba(22,33,31,.14)'};
     };
-    v.hpvcOpts = [hopt('sent', 'ส่งแล้ว', '#0F5D57'), hopt('pending', 'รอส่ง', '#A66A00'), hopt('notreq', 'ไม่ต้องส่ง', '#6B7B77')];
+    v.hpvcOpts = [hopt('sent', 'ส่งแล้ว', '#0F5D57'), hopt('pending', 'รอส่ง', '#A66A00'), hopt('notreq', 'ไม่ต้องส่ง', '#566763')];
     v.medErrNo = rep.medErrNo || ''; v.setMedErrNo = (e) => setRep({medErrNo: e.target.value});
     v.hpvcDate = rep.hpvcDate || ''; v.setHpvcDate = (e) => setRep({hpvcDate: e.target.value});
     v.showMedErrNo = rep.medErr === 'yes';
@@ -1701,7 +1827,7 @@ export default class App extends React.Component<any, any> {
     v.hasSheetRca = !!v.sheetRca;
     v.regTabs = [['dash', 'แดชบอร์ด'], ['ov', 'ภาพรวม'], ['wl', 'ภาระงาน / Med error / คลังยา'], ['trend', 'แนวโน้มรายไตรมาส'], ['intensive', 'Intensive monitoring'], ['info', 'การให้ข้อมูลด้านยา'], ['cqi', 'CQI / R2R'], ['data', 'สำรอง / PDPA']].map(([k, l]) => {
       const on = (st.regTab || 'dash') === k;
-      return {lab: l, go: () => this.setState({regTab: k, importMsg: ''}), fg: on ? '#16211F' : '#6B7B77', bg: on ? '#FFFFFF' : 'transparent', fw: on ? '600' : '500', sh: on ? '0 1px 3px rgba(22,33,31,.12)' : 'none'};
+      return {lab: l, go: () => this.setState({regTab: k, importMsg: ''}), fg: on ? '#16211F' : '#566763', bg: on ? '#FFFFFF' : 'transparent', fw: on ? '600' : '500', sh: on ? '0 1px 3px rgba(22,33,31,.12)' : 'none'};
     });
     v.regIsDash = (st.regTab || 'dash') === 'dash';
     v.dashSums = st.regOpen && v.regIsDash ? this.loadCases().map(c => c.sum).filter(Boolean) : [];
@@ -1714,7 +1840,7 @@ export default class App extends React.Component<any, any> {
     v.regIsWl = st.regTab === 'wl';
     if (st.regOpen && st.regTab === 'wl') {
       const wl = (st.wlLog || []).slice().sort((a, b) => b.month.localeCompare(a.month));
-      const nowM = new Date().toISOString().slice(0, 7);
+      const nowM = localMonth();
       const month = st.wlMonth || nowM;
       const saved = wl.find(x => x.month === month) || {};
       const draft = st.wlDraft && st.wlDraft.month === month ? st.wlDraft : Object.assign({month}, saved);
@@ -1735,7 +1861,7 @@ export default class App extends React.Component<any, any> {
       v.wlGroups = groups;
       v.wlSave = () => {
         const list = (st.wlLog || []).filter(x => x.month !== month);
-        list.push(Object.assign({}, draft, {month, saved: new Date().toISOString().slice(0, 16)}));
+        list.push(Object.assign({}, draft, {month, saved: localMinute()}));
         this.lsSet('workload.v1', list, 'wlLog');
         this.setState({wlDraft: null});
       };
@@ -1782,10 +1908,10 @@ export default class App extends React.Component<any, any> {
     v.cqiRows = cqi.map(x => ({
       title: x.title || '(ไม่ระบุชื่อ)', type: x.type || 'CQI', problem: x.problem, measure: x.measure, indicator: x.indicator,
       ba: (x.before || '—') + '  →  ' + (x.after || '—'), status: x.status, start: x.start ? this.fmtD(x.start, false) : '',
-      stFg: x.status === 'เสร็จสิ้น' ? '#2E7D5B' : (x.status === 'วางแผน' ? '#6B7B77' : '#A66A00'),
+      stFg: x.status === 'เสร็จสิ้น' ? '#2E7D5B' : (x.status === 'วางแผน' ? '#566763' : '#A66A00'),
       stBg: x.status === 'เสร็จสิ้น' ? '#EAF4EE' : (x.status === 'วางแผน' ? 'rgba(22,33,31,.05)' : '#FBF1DE'),
       edit: () => this.setState({cqiEdit: Object.assign({}, x)}),
-      del: () => this.saveCqi(this.loadCqi().filter(y => y.id !== x.id))
+      del: () => this.removeRow('adrCqi.v1', 'cqi', y => y.id === x.id, 'โครงการ')
     }));
     v.hasCqi = cqi.length > 0; v.noCqi = cqi.length === 0;
     const blank = {id: 0, title: '', problem: '', measure: '', indicator: '', before: '', after: '', start: '', status: 'วางแผน', type: 'CQI'};
@@ -1870,7 +1996,7 @@ export default class App extends React.Component<any, any> {
         fg: f.met ? C.danger : (f.hits > 0 ? C.warn : C.mut),
         bg: f.met ? C.dangerS : (f.hits > 0 ? C.warnS : 'rgba(22,33,31,.05)'),
         bd: f.met ? C.danger : (f.hits > 0 ? 'rgba(166,106,0,.3)' : 'rgba(22,33,31,.12)'),
-        hintOp: f.hits > 0 ? '1' : '0.55',
+        hintOp: f.hits > 0 ? '1' : '0.85',
         toggle: () => this.setState({critOpen: open ? '' : k}),
         chev: open ? 'ซ่อนรายการ' : 'ดูรายการ',
         bodyH: open ? 'auto' : '0px',
@@ -1943,14 +2069,7 @@ export default class App extends React.Component<any, any> {
       } else legacy();
     };
     v.doPrint = () => window.print();
-    v.clearAll = () => this.setState({
-      pt: {hn:'', name:'', age:'', sex:'', hx:''},
-      drugs: [{id:1, name:'', dose:'', route:'', start:'', stop:'', suspect:true}],
-      events: [{id:1, desc:'', onset:'', severity:'moderate', better:''}],
-      labs: [{id:1, name:'', date:'', value:''}],
-      naranjo: {}, reactionType: '', outcome: 'recovering', pharmNote: '', seq: 3,
-      altCauses: [], altNote: '', crit: {}, critOpen: '', pharmSign: '', doctorSign: '', prev: {}, triggers: [], rep: {medErr: '', medErrNo: '', hpvc: '', hpvcDate: '', rcaCat: [], rcaCause: '', rcaPlan: '', rcaOwner: ''}, sev2: {type: '', serious: []}
-    }, () => { this.clearDraft(); });
+    v.clearForm = () => this.clearForm();
     let secN = 0;
     const nextSec = () => { secN += 1; return secN + '. '; };
     v.secDrugs = nextSec();
@@ -1961,10 +2080,10 @@ export default class App extends React.Component<any, any> {
     v.secSummary = nextSec();
     v.sheetTitle = 'แบบประเมินอาการไม่พึงประสงค์จากการใช้ยา (ADR Assessment)';
     v.sheetPt = [st.pt.name || '—', st.pt.hn ? 'HN ' + st.pt.hn : '', st.pt.age ? 'อายุ ' + st.pt.age + ' ปี' : '', st.pt.sex].filter(Boolean).join('  ·  ');
-    v.sheetHx = st.pt.hx || 'ไม่มีประวัติแพ้ยาเดิม';
+    v.sheetHx = st.pt.hx || 'ยังไม่ได้ระบุ';
     v.sheetOutcome = ({recovering:'กำลังดีขึ้น', recovered:'หายเป็นปกติ', sequelae:'หายแต่มีความผิดปกติเหลืออยู่', ongoing:'ยังคงมีอาการ', death:'เสียชีวิต'})[st.outcome];
     v.sheetType = st.reactionType || 'ยังระบุไม่ได้';
-    v.sheetDate = this.fmtD(new Date().toISOString().slice(0, 16), false);
+    v.sheetDate = this.fmtD(localMinute(), false);
     v.sheetDrugs = st.drugs.filter(d => d.name).map(d => ({
       name: d.name, dose: [d.dose, d.route].filter(Boolean).join(' '),
       period: !d.start && !d.stop ? 'ไม่ระบุวันที่'
@@ -2085,7 +2204,7 @@ export default class App extends React.Component<any, any> {
     }));
     v.pgxInterval = REF_PGX_INTERVAL.map(([k, t]) => ({k, t}));
     v.pgxNotes = REF_PGX_NOTES;
-    const rashFg = {'รุนแรงมาก': '#B3261E', 'รุนแรง': '#B3261E', 'ปานกลางถึงรุนแรง': '#A66A00', 'ปานกลาง': '#A66A00', 'เล็กน้อยถึงปานกลาง': '#6B7B77', 'เล็กน้อย': '#2E7D5B'};
+    const rashFg = {'รุนแรงมาก': '#B3261E', 'รุนแรง': '#B3261E', 'ปานกลางถึงรุนแรง': '#A66A00', 'ปานกลาง': '#A66A00', 'เล็กน้อยถึงปานกลาง': '#566763', 'เล็กน้อย': '#2E7D5B'};
     const rashBg = {'รุนแรงมาก': '#FBEAE8', 'รุนแรง': '#FBEAE8', 'ปานกลางถึงรุนแรง': '#FBF1DE', 'ปานกลาง': '#FBF1DE', 'เล็กน้อยถึงปานกลาง': 'rgba(22,33,31,.05)', 'เล็กน้อย': '#E7F2EC'};
     v.rashRows = REF_RASH.map(r => Object.assign({}, r, {sevFg: rashFg[r.sev], sevBg: rashBg[r.sev]}));
     v.rashCite = REF_RASH_CITE;
@@ -2201,7 +2320,7 @@ export default class App extends React.Component<any, any> {
     v.fitRef = (el) => { this._fitEl = el; this.measureSheet(); };
     v.sheetAdvice = this.refAdvice();
     v.hasSheetAdvice = v.sheetAdvice.length > 0;
-    const soapBg = {S: '#6B7B77', O: '#2F6DA8', A: '#B3261E', P: '#0F5D57'};
+    const soapBg = {S: '#566763', O: '#2F6DA8', A: '#B3261E', P: '#0F5D57'};
     const noteTxt = (st.pharmNote || '').trim();
     v.sheetSoap = noteTxt
       ? (/^[SOAP]:/m.test(noteTxt)

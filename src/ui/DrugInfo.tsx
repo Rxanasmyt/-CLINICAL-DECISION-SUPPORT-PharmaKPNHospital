@@ -5,6 +5,8 @@ import { emphasize, toLines } from '../drugdata/format';
 import { SEV_LABEL, checkPairs, type PairResult, type Shard } from '../drugdata/di';
 import { GUIDELINES } from '../guidelines/registry';
 import { drugHits } from '../guidelines/drugs';
+import * as router from './router';
+import { Icon } from './Icon';
 
 const NOTE = 'ข้อมูลคัดจากฉลากยาที่ FDA สหรัฐฯ อนุมัติ (ภาษาอังกฤษต้นฉบับ ไม่ได้ปรับตามบริบทไทย) — ใช้ประกอบการตัดสินใจ ไม่ใช้แทนดุลยพินิจทางวิชาชีพ และยังไม่ได้ทบทวนโดยเภสัชกร';
 const STATUS_TH: Record<string, string> = { mapped: 'มีข้อมูลฉลาก', manual: 'มีข้อมูลฉลาก', nonlabel: 'ไม่มีฉลากรายสารออกฤทธิ์', herbal: 'สมุนไพร/ชื่อไทย', unmapped: 'ยังจับคู่สารออกฤทธิ์ไม่ได้' };
@@ -91,7 +93,7 @@ function Monograph_({ slug, route, product }: { slug: string; route: string; pro
 }
 
 /** แนวทางในคลังของแอปที่มีข้อความเกี่ยวกับสารออกฤทธิ์นี้ (ค้นจากชื่อสารในเนื้อหาแนวทาง) */
-const guidelinesFor = (name: string) => GUIDELINES.filter((g) => drugHits(g, [name.split(',')[0]]).length > 0).map((g) => g.title);
+const guidelinesFor = (name: string) => GUIDELINES.filter((g) => drugHits(g, [name.split(',')[0]]).length > 0);
 
 function Detail({ it, onBack }: { it: DrugItem; onBack: () => void }) {
   const [pick, setPick] = useState(it.ingredients.find((i) => i.hasLabel)?.slug || it.ingredients[0]?.slug || '');
@@ -104,22 +106,23 @@ function Detail({ it, onBack }: { it: DrugItem; onBack: () => void }) {
       </header>
       {it.ingredients.length === 0 && <p className="warnbox">{it.why || 'ยังไม่มีข้อมูล'}</p>}
       {it.ingredients.length > 0 && <div className="gldchips">{it.ingredients.map((i) => <button key={i.slug} type="button" className={pick === i.slug ? 'on' : ''} onClick={() => setPick(i.slug)}>{i.name}{i.hasLabel ? '' : ' (ไม่มีฉลาก)'}</button>)}</div>}
-      {pick && (() => { const nm = it.ingredients.find((i) => i.slug === pick)?.name || ''; const gl = guidelinesFor(nm); return gl.length > 0 ? <p className="dgl">มีเนื้อหาเกี่ยวกับยานี้ในแนวทางของแอป: {gl.join(' · ')} (เปิดที่หมวด "แนวทางรายโรค")</p> : <p className="muted">ยังไม่มีแนวทางรายโรคในแอปที่กล่าวถึงยานี้</p>; })()}
+      {pick && (() => { const nm = it.ingredients.find((i) => i.slug === pick)?.name || ''; const gl = guidelinesFor(nm); return gl.length > 0 ? <p className="dgl">มีเนื้อหาเกี่ยวกับยานี้ในแนวทาง: {gl.map((g) => <button key={g.id} type="button" onClick={() => router.go('gl/g/' + g.id)}>{g.title}</button>)}</p> : <p className="muted">ยังไม่มีแนวทางรายโรคในแอปที่กล่าวถึงยานี้</p>; })()}
       {pick && <Monograph_ slug={pick} route={it.route} product={it.name} />}
       <p className="muted dnote">{NOTE}</p>
     </div>);
 }
 
-export function DrugList() {
-  const { idx, err } = useIndex(); const [it, setIt] = useState<DrugItem | null>(null);
+export function DrugList({ no }: { no: number | null }) {
+  const { idx, err } = useIndex(); const it = no == null ? undefined : idx?.items.find((x) => x.no === no);
   if (err) return <p className="warnbox" role="alert">โหลดบัญชียาไม่สำเร็จ ({err}) — ต้องเชื่อมต่ออินเทอร์เน็ตอย่างน้อยหนึ่งครั้ง</p>;
   if (!idx) return <p className="muted">กำลังโหลดบัญชียา…</p>;
-  if (it) return <Detail it={it} onBack={() => setIt(null)} />;
-  return <><p className="muted">{idx.items.length} รายการจากบัญชียา รพ. · {NOTE}</p><Search idx={idx} onPick={setIt} placeholder="ค้นชื่อยา/สารออกฤทธิ์ เช่น warfarin, amlodipine" /></>;
+  // รายการยังอยู่ (ซ่อนไว้) ระหว่างดูรายละเอียด: กลับมาแล้วคำค้น ตัวกรอง และตำแหน่งเดิมไม่หาย
+  return <>{it && <Detail key={it.no} it={it} onBack={() => router.go('gl/drug')} />}<div hidden={!!it}><p className="muted">{idx.items.length} รายการจากบัญชียา รพ. · {NOTE}</p><Search idx={idx} onPick={(x) => router.go('gl/drug/' + x.no)} placeholder="ค้นชื่อยา/สารออกฤทธิ์ เช่น warfarin, amlodipine" /></div></>;
 }
 
+let keepSel: DrugItem[] = [];          // ยาที่เลือกไว้ยังอยู่เมื่อสลับไปดูข้อมูลยาแล้วกลับมา (ล้างเมื่อปิดแอป)
 export function DiChecker() {
-  const { idx, err } = useIndex(); const [sel, setSel] = useState<DrugItem[]>([]); const [shards, setShards] = useState<Record<string, Shard | undefined>>({}); const [busy, setBusy] = useState(false); const [serr, setSerr] = useState('');
+  const { idx, err } = useIndex(); const [sel, setSel0] = useState<DrugItem[]>(keepSel); const setSel = (x: DrugItem[]) => { keepSel = x; setSel0(x); }; const [shards, setShards] = useState<Record<string, Shard | undefined>>({}); const [busy, setBusy] = useState(false); const [serr, setSerr] = useState('');
   const ings = useMemo(() => Array.from(new Set(sel.flatMap((s) => s.ingredients.map((i) => i.name)))), [sel]);
   const slugOf = (n: string) => sel.flatMap((s) => s.ingredients).find((i) => i.name === n)?.slug || '';
   useEffect(() => {
@@ -136,7 +139,7 @@ export function DiChecker() {
   return (
     <div className="ddi">
       <p className="muted">เลือกยาที่ผู้ป่วยใช้ร่วมกัน (จากบัญชียา รพ.) ระบบแสดงข้อความอันตรกิริยาและวิธีจัดการ <b>ตามถ้อยคำในฉลากยา FDA</b> ของแต่ละตัว · {NOTE}</p>
-      <div className="gldchips">{sel.map((s) => <button key={s.no} type="button" className="on" onClick={() => setSel(sel.filter((x) => x.no !== s.no))} title="เอาออก">{s.name.slice(0, 34)} ✕</button>)}</div>
+      <div className="gldchips">{sel.map((s) => <button key={s.no} type="button" className="on" onClick={() => setSel(sel.filter((x) => x.no !== s.no))} title="เอาออก" aria-label={'เอา ' + s.name + ' ออก'}>{s.name.length > 34 ? s.name.slice(0, 33) + '…' : s.name}<Icon n="close" size={13} /></button>)}{sel.length > 1 && <button type="button" className="dclr" onClick={() => setSel([])}>ล้างทั้งหมด</button>}</div>
       <Search idx={idx} onPick={(it) => !sel.some((s) => s.no === it.no) && setSel([...sel, it])} placeholder="ค้นยาแล้วแตะเพื่อเพิ่ม" />
       {sel.length >= 2 && <section className="dres">
         <h3>ผลการตรวจ {busy ? '(กำลังโหลด…)' : ''}</h3>

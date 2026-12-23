@@ -1,21 +1,19 @@
 // ส่วนที่เพิ่มจากต้นแบบสำหรับมือถือ/iPad: แถบเมนูล่าง, แท็บ กรอก/ใบสรุป (ประเมินแพ้ยา), สถานะ sync + หน้าตั้งค่า
 import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { engine, store, applySettings, loadSettings, saveSettings } from '../storage';
 import type { SyncSettings, SyncState } from '../storage/types';
 import { REQUIRED_SCRIPT_VERSION } from '../storage/scriptVersion';
-
-const TABS: [string, string, string][] = [
-  ['home', 'หน้าแรก', '⌂'], ['tb', 'TB', '💊'], ['warf', 'Warfarin', '⚖'], ['ped', 'ยาน้ำเด็ก', '🧴'],
-  ['adr', 'แพ้ยา', '⚠'], ['gl', 'แนวทาง', '📋'], ['calc', 'เครื่องมือ', '🧮'], ['std', 'มาตรฐาน', '✓'],
-];
+import { Icon } from './Icon';
+import { Modal } from './dialog';
+import { confirmDanger, toast } from './feedback';
+import { NAV } from './nav';
 
 export function BottomNav({ mode, go }: { mode: string; go: (m: string) => void }) {
   return (
     <nav className="bnav" data-print="hide" aria-label="เมนูหลัก">
-      {TABS.map(([id, label, ic]) => (
-        <button key={id} type="button" onClick={() => go(id)} aria-current={mode === id ? 'page' : undefined} className={mode === id ? 'on' : ''}>
-          <span aria-hidden="true">{ic}</span><span>{label}</span>
+      {NAV.map((n) => (
+        <button key={n.id} type="button" onClick={() => go(n.id)} aria-current={mode === n.id ? 'page' : undefined} className={mode === n.id ? 'on' : ''}>
+          <Icon n={n.icon} size={22} /><span>{n.short}</span>
         </button>
       ))}
     </nav>
@@ -34,12 +32,12 @@ export function AdrTabs({ tab, set }: { tab: 'fill' | 'sheet'; set: (t: 'fill' |
 
 function label(s: SyncState) {
   switch (s.kind) {
-    case 'off': return ['#9AA5A2', 'ใช้ในเครื่อง'];
-    case 'offline': return ['#A66A00', 'ออฟไลน์' + (s.pending ? ` · รอส่ง ${s.pending} รายการ` : '')];
-    case 'syncing': return ['#2F6DA8', 'กำลังซิงก์…'];
-    case 'pending': return ['#A66A00', s.pending ? `รอส่ง ${s.pending} รายการ` : 'รอซิงก์'];
-    case 'synced': return s.outdated ? ['#E0A53A', 'ซิงก์แล้ว · ต้องอัปเดตโค้ด Apps Script'] : ['#7FC7B6', 'ซิงก์แล้ว'];
-    case 'error': return ['#E0786F', 'ซิงก์ไม่สำเร็จ'];
+    case 'off': return ['off', 'ใช้ในเครื่อง'];
+    case 'offline': return ['wait', 'ออฟไลน์' + (s.pending ? ` · รอส่ง ${s.pending} รายการ` : '')];
+    case 'syncing': return ['busy', 'กำลังซิงก์…'];
+    case 'pending': return ['wait', s.pending ? `รอส่ง ${s.pending} รายการ` : 'รอซิงก์'];
+    case 'synced': return s.outdated ? ['wait', 'ซิงก์แล้ว · ต้องอัปเดตโค้ด Apps Script'] : ['ok', 'ซิงก์แล้ว'];
+    case 'error': return ['bad', 'ซิงก์ไม่สำเร็จ'];
   }
 }
 
@@ -47,13 +45,13 @@ export function SyncBadge() {
   const [st, setSt] = useState<SyncState>(engine.state);
   const [open, setOpen] = useState(false);
   useEffect(() => { const off = engine.subscribe(setSt); return () => { off(); }; }, []);
-  const [color, text] = label(st);
+  const [kind, text] = label(st);
   return (
     <>
-      <button type="button" className="syncbadge" onClick={() => setOpen(true)} title="ตั้งค่าการซิงก์">
-        <span style={{ width: 6, height: 6, borderRadius: '50%', background: color }} />{text}
+      <button type="button" className="aicon async" onClick={() => setOpen(true)} title={'การซิงก์: ' + text} aria-label={'การซิงก์ข้อมูล: ' + text}>
+        <Icon n="cloud" size={18} /><i className={'sdot s-' + kind} /><span className="async-t">{text}</span>
       </button>
-      {open && createPortal(<SyncPanel state={st} close={() => setOpen(false)} />, document.body)}
+      {open && <SyncPanel state={st} close={() => setOpen(false)} />}
     </>
   );
 }
@@ -69,8 +67,7 @@ function SyncPanel({ state, close }: { state: SyncState; close: () => void }) {
       <input type={type} value={s[k]} placeholder={ph} autoComplete="off" onChange={(e) => set(k, e.target.value.trim())} /></label>
   );
   return (
-    <div className="modal" data-print="hide" onClick={close}>
-      <div className="card" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="ตั้งค่าการซิงก์">
+    <Modal label="ตั้งค่าการซิงก์" close={close}>
         <h2>ตั้งค่าการซิงก์ข้อมูล</h2>
         <p className="muted">ข้อมูลบันทึกในเครื่องนี้ทันที (IndexedDB) แล้วส่งไป Google Sheets ของกลุ่มงาน — <b>ไม่ส่งชื่อผู้ป่วย</b> ส่งเฉพาะรหัสเคสและ HN ที่ผ่าน hash (SHA-256 + salt)</p>
         <label className="chk"><input type="checkbox" checked={s.approved} onChange={(e) => set('approved', e.target.checked)} /> ได้รับอนุมัติจากผู้รับผิดชอบ PDPA / IT ของโรงพยาบาลให้ใช้ Google Sheets แล้ว</label>
@@ -90,13 +87,12 @@ function SyncPanel({ state, close }: { state: SyncState; close: () => void }) {
         {setupMsg && <p className="muted" role="status">{setupMsg}</p>}
         <div className="row">
           <button type="button" className="pri" onClick={() => { save(); void engine.syncNow(); }}>บันทึกและซิงก์</button>
-          <button type="button" onClick={() => { save(); }}>บันทึก</button>
+          <button type="button" onClick={() => { save(); toast('บันทึกการตั้งค่าแล้ว'); }}>บันทึก</button>
           <button type="button" disabled={busy || !(s.enabled && s.approved && s.url && s.token)} title="สร้างแท็บ อ่านก่อน/ภาพรวม และจัดรูปแบบชีตใหม่ (ใช้หลังอัปเดตโค้ด Apps Script)" onClick={() => { save(); setBusy(true); setSetupMsg(''); engine.setupRemote().then((m) => setSetupMsg(m)).catch((e) => setSetupMsg('ไม่สำเร็จ: ' + (e?.message || e))).finally(() => setBusy(false)); }}>{busy ? 'กำลังจัดชีต…' : 'จัดชีตใหม่'}</button>
-          <button type="button" title="ใช้หลังสร้างชีตใหม่หรือเปลี่ยนโครงสร้างชีต" onClick={() => { if (window.confirm('ส่งข้อมูลทั้งหมดในเครื่องขึ้น Google Sheets ใหม่ใช่ไหม? (รายการเดิมในชีตจะถูกเขียนทับด้วยข้อมูลล่าสุดของเครื่องนี้)')) { save(); store.resetPushed(); void engine.syncNow(); } }}>ส่งข้อมูลทั้งหมดใหม่</button>
+          <button type="button" title="ใช้หลังสร้างชีตใหม่หรือเปลี่ยนโครงสร้างชีต" onClick={async () => { if (await confirmDanger('ส่งข้อมูลทั้งหมดใหม่?', 'รายการเดิมใน Google Sheets จะถูกเขียนทับด้วยข้อมูลล่าสุดของเครื่องนี้', 'ส่งใหม่ทั้งหมด')) { save(); store.resetPushed(); void engine.syncNow(); } }}>ส่งข้อมูลทั้งหมดใหม่</button>
           <button type="button" onClick={close}>ปิด</button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }
 

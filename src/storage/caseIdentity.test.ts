@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { describe, it, expect } from 'vitest';
-import { hnKey, findSameCase, upsertCase, duplicateKeys } from './caseIdentity';
+import { hnKey, findSameCase, upsertCase, duplicateKeys, planSave, UNNAMED } from './caseIdentity';
 import { hashHn } from './pdpa';
 import { AppDb } from './db';
 import { Store } from './store';
@@ -45,6 +45,36 @@ describe('ระบุเคสเดียวกันด้วย HN', () => {
     const h = await hashHn('555', SALT);
     const d = await duplicateKeys([entry(1, 'ก', '555'), entry(2, '', h), entry(3, 'ข', '666'), entry(4, 'ค', '')], SALT);
     expect([...d]).toEqual([h]);
+  });
+});
+
+describe('ก่อนบันทึก: ไม่ทับเคสที่ผู้ใช้ไม่ได้ตั้งใจแก้', () => {
+  const A = entry(1, 'สมชาย', '111'), N = { ...entry(2, '', ''), label: UNNAMED };
+  it('เคสไม่ระบุชื่อสองราย เป็นคนละเคส', async () => {
+    expect(await findSameCase([N], UNNAMED, '', SALT)).toBeUndefined();
+    expect(await planSave([N], UNNAMED, '', null, SALT)).toEqual({ kind: 'new' });
+  });
+  it('เปิดเคสมาแก้ → บันทึกทับได้เลย · กรอกใหม่แต่ HN เดิม → ต้องถาม', async () => {
+    expect(await planSave([A], 'สมชาย · HN 111', '111', '1', SALT)).toMatchObject({ kind: 'update', hit: { id: 1 } });
+    expect(await planSave([A], 'สมชาย · HN 111', '111', null, SALT)).toMatchObject({ kind: 'ask', why: 'same-patient' });
+    expect(await planSave([N], UNNAMED, '', '2', SALT)).toMatchObject({ kind: 'update', hit: { id: 2 } });
+  });
+  it('ผู้ป่วยมีสองเคส: แก้เคสที่เปิดอยู่ ไม่ใช่เคสแรกที่ HN ตรง', async () => {
+    const A2 = entry(5, 'สมชาย', '111', { cid: '5' });
+    expect(await planSave([A, A2], 'สมชาย · HN 111', '111', '5', SALT)).toMatchObject({ kind: 'update', hit: { id: 5 } });
+  });
+  it('เปิดเคสแล้วเปลี่ยนเป็น HN คนอื่น → ถาม · เติม HN ให้เคสที่ยังไม่มี → แก้เคสเดิม', async () => {
+    expect(await planSave([A], 'ข · HN 222', '222', '1', SALT)).toMatchObject({ kind: 'ask', why: 'changed-patient' });
+    expect(await planSave([N], 'ค · HN 333', '333', '2', SALT)).toMatchObject({ kind: 'update', hit: { id: 2 } });
+    expect(await planSave([A, N], 'ค · HN 111', '111', '2', SALT)).toMatchObject({ kind: 'ask', why: 'same-patient', hit: { id: 1 } });
+  });
+  it('ไม่มี HN ทั้งคู่: ชื่อเปลี่ยน หรือไม่มีชื่อแต่ยาเปลี่ยนทั้งหมด → ถาม · แก้เล็กน้อย → แก้เคสเดิม', async () => {
+    const P = entry(3, 'สมชาย', '', { sum: { drugs: ['Ibuprofen'] } }), Q = entry(4, '', '', { sum: { drugs: ['Drug AAA'] } });
+    expect(await planSave([P], 'สมหญิง', '', '3', SALT, { name: 'สมหญิง', drugs: ['Ibuprofen'] })).toMatchObject({ kind: 'ask', why: 'changed-patient' });
+    expect(await planSave([P], 'สมชาย', '', '3', SALT, { name: ' สมชาย ', drugs: ['Naproxen'] })).toMatchObject({ kind: 'update' });
+    expect(await planSave([Q], UNNAMED, '', '4', SALT, { name: '', drugs: ['Drug BBB'] })).toMatchObject({ kind: 'ask', why: 'changed-drugs' });
+    expect(await planSave([Q], UNNAMED, '', '4', SALT, { name: '', drugs: ['drug aaa', 'Drug BBB'] })).toMatchObject({ kind: 'update' });
+    expect(await planSave([Q], 'สมศรี', '', '4', SALT, { name: 'สมศรี', drugs: ['Drug AAA'] })).toMatchObject({ kind: 'update' });
   });
 });
 

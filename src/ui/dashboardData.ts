@@ -39,8 +39,11 @@ export function buildDashboard(all: AdrSum[], period: Period, now: Date, trigger
   const keysFor = (from: number, to: number) => { const o: string[] = []; for (let i = from; i <= to; i++) o.push(monthKey(addMonths(now, -i))); return o; };
   const inWin = new Set(period ? keysFor(0, period - 1) : []);
   const prevWin = new Set(period ? keysFor(period, period * 2 - 1) : []);
-  const rows = all.filter((x) => x && (period === 0 || (x.month && inWin.has(x.month))));
-  const prevRows = period ? all.filter((x) => x && x.month && prevWin.has(x.month)) : [];
+  // ข้อมูลจากไฟล์สำรอง/เวอร์ชันเก่าอาจรูปแบบเพี้ยน: ข้ามรายการที่ไม่ใช่ object และถือว่าฟิลด์ที่ไม่ใช่ array/string เป็นว่าง
+  const clean = (Array.isArray(all) ? all : []).filter((x) => x && typeof x === 'object');
+  const arr = (v: unknown): string[] => (Array.isArray(v) ? v.filter((s) => typeof s === 'string') : []);
+  const rows = clean.filter((x) => period === 0 || (typeof x.month === 'string' && inWin.has(x.month)));
+  const prevRows = period ? clean.filter((x) => typeof x.month === 'string' && prevWin.has(x.month)) : [];
   const n = rows.length;
   const cnt = (f: (x: AdrSum) => boolean) => rows.filter(f).length;
 
@@ -58,7 +61,7 @@ export function buildDashboard(all: AdrSum[], period: Period, now: Date, trigger
   // แกนเวลา: ตามช่วงที่เลือก (ทั้งหมด = เดือนแรกที่มีเคส ถึงเดือนนี้ แต่ไม่เกิน 12 เดือน)
   let span: number = period || 12;
   if (period === 0) {
-    const first = rows.map((x) => x.month).filter(Boolean).sort()[0];
+    const first = rows.map((x) => x.month).filter((m): m is string => typeof m === 'string' && /^\d{4}-\d{2}$/.test(m)).sort()[0];
     if (first) { const [y, m] = first.split('-').map(Number); span = Math.min(12, Math.max(1, (now.getFullYear() - y) * 12 + now.getMonth() + 1 - m + 1)); }
   }
   const months: MonthPoint[] = [];
@@ -78,10 +81,10 @@ export function buildDashboard(all: AdrSum[], period: Period, now: Date, trigger
   ];
 
   const drugMap = new Map<string, { name: string; n: number }>();
-  rows.forEach((x) => (x.drugs || []).forEach((d) => { const k = String(d).trim().toLowerCase(); if (!k) return; const o = drugMap.get(k) || { name: String(d).trim(), n: 0 }; o.n++; drugMap.set(k, o); }));
+  rows.forEach((x) => arr(x.drugs).forEach((d) => { const k = String(d).trim().toLowerCase(); if (!k) return; const o = drugMap.get(k) || { name: String(d).trim(), n: 0 }; o.n++; drugMap.set(k, o); }));
   const topDrugs: Slice[] = Array.from(drugMap.values()).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)).slice(0, 8).map((d) => ({ label: d.name, n: d.n, tone: '#7A5AA8' }));
   const trMap = new Map<string, number>();
-  rows.forEach((x) => (x.triggers || []).forEach((t) => trMap.set(t, (trMap.get(t) || 0) + 1)));
+  rows.forEach((x) => arr(x.triggers).forEach((t) => trMap.set(t, (trMap.get(t) || 0) + 1)));
   const triggers: Slice[] = Array.from(trMap, ([id, c]) => ({ label: triggerName(id), n: c, tone: '#B5581F' })).sort((a, b) => b.n - a.n).slice(0, 6);
 
   const alerts: Alert[] = [];

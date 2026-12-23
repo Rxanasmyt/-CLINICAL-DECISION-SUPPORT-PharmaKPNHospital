@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { buildDashboard, type AdrSum, type Period, type Slice } from './dashboardData';
 import { TRIGGERS } from '../data/adr';
+import { T } from './palette';
 
 /** แดชบอร์ด ADR ในแอป — อ่านจากสรุปเคสที่บันทึกไว้ในเครื่องนี้ (ไม่ส่งข้อมูลออกนอกแอป) */
 
@@ -38,7 +39,7 @@ function Delta({ cur, prev }: { cur: number; prev: number | null }) {
 
 function Kpi({ i, label, value, suffix, sub, tone, children }: { i: number; label: string; value: number | null; suffix?: string; sub: string; tone: string; children?: React.ReactNode }) {
   return (
-    <div className="dsh-card dsh-kpi" style={{ ['--i' as any]: i, ['--tone' as any]: tone }}>
+    <div className="dsh-card dsh-kpi" style={{ ['--i' as any]: i, ['--tone' as any]: T(tone, 'l') }}>
       <span className="dsh-kpi-l">{label}</span>
       <b className="dsh-kpi-v">{value === null ? '—' : <Num n={value} suffix={suffix} />}</b>
       <span className="dsh-kpi-s">{sub}</span>
@@ -53,7 +54,7 @@ function Bars({ rows, ready, empty, max }: { rows: Slice[]; ready: boolean; empt
   return (
     <ul className="dsh-bars">
       {rows.map((r, k) => (
-        <li key={r.label} style={{ ['--tone' as any]: r.tone, ['--k' as any]: k }}>
+        <li key={r.label} style={{ ['--tone' as any]: T(r.tone, 'l'), ['--k' as any]: k }}>
           <span className="dsh-bl">{r.label}</span>
           <span className="dsh-bt"><span className="dsh-bf" style={{ width: ready ? (r.n / m) * 100 + '%' : '0%' }} /></span>
           <b className="dsh-bn">{r.n}</b>
@@ -73,14 +74,14 @@ function Donut({ slices, ready, centre, sub, label }: { slices: Slice[]; ready: 
         <circle cx="70" cy="70" r={R} fill="none" stroke="var(--dsh-line)" strokeWidth="16" />
         {total > 0 && slices.filter((s) => s.n > 0).map((s) => {
           const len = (s.n / total) * C, o = off; off += len;
-          return <circle key={s.label} cx="70" cy="70" r={R} fill="none" stroke={s.tone} strokeWidth="16" strokeLinecap="butt"
+          return <circle key={s.label} cx="70" cy="70" r={R} fill="none" stroke={T(s.tone, 'l')} strokeWidth="16" strokeLinecap="butt"
             strokeDasharray={(ready ? Math.max(0, len - 1.5) : 0) + ' ' + C} strokeDashoffset={-o} transform="rotate(-90 70 70)" style={{ transition: 'stroke-dasharray .9s cubic-bezier(.2,.8,.2,1)' }} />;
         })}
         <text x="70" y="68" textAnchor="middle" className="dsh-dc">{centre}</text>
         <text x="70" y="86" textAnchor="middle" className="dsh-ds">{sub}</text>
       </svg>
       <ul className="dsh-legend">
-        {slices.map((s) => <li key={s.label}><i style={{ background: s.tone }} />{s.label}<b>{s.n}</b></li>)}
+        {slices.map((s) => <li key={s.label}><i style={{ background: T(s.tone, 'l') }} />{s.label}<b>{s.n}</b></li>)}
       </ul>
     </div>
   );
@@ -92,7 +93,7 @@ function Ring({ pct, tone, label, sub, ready }: { pct: number | null; tone: stri
     <div className="dsh-ring">
       <svg viewBox="0 0 80 80" role="img" aria-label={label + ' ' + (pct === null ? 'ยังไม่มีข้อมูล' : pct + '%')}>
         <circle cx="40" cy="40" r={R} fill="none" stroke="var(--dsh-line)" strokeWidth="9" />
-        <circle cx="40" cy="40" r={R} fill="none" stroke={tone} strokeWidth="9" strokeLinecap="round" transform="rotate(-90 40 40)"
+        <circle cx="40" cy="40" r={R} fill="none" stroke={T(tone, 'l')} strokeWidth="9" strokeLinecap="round" transform="rotate(-90 40 40)"
           strokeDasharray={C} strokeDashoffset={ready && pct !== null ? C * (1 - pct / 100) : C} style={{ transition: 'stroke-dashoffset 1s cubic-bezier(.2,.8,.2,1)' }} />
         <text x="40" y="45" textAnchor="middle" className="dsh-rt">{pct === null ? '—' : pct + '%'}</text>
       </svg>
@@ -155,7 +156,7 @@ export function AdrDashboard({ sums, onOpenCases }: { sums: AdrSum[]; onOpenCase
                   </div>
                 ))}
               </div>
-              <p className="dsh-key"><i style={{ background: '#0F5D57' }} />ทั้งหมด <i style={{ background: '#B3261E' }} />รุนแรง</p>
+              <p className="dsh-key"><i style={{ background: 'var(--brand-line)' }} />ทั้งหมด <i style={{ background: 'var(--bad-line)' }} />รุนแรง</p>
             </div>
 
             <div className="dsh-card" style={{ ['--i' as any]: 5 }}>

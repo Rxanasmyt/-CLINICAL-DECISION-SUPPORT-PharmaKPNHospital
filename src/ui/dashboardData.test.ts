@@ -50,4 +50,11 @@ describe('buildDashboard', () => {
     expect(buildDashboard([mk({ month: '2024-01' })], 0, now).months).toHaveLength(12);
   });
   it('ป้ายเดือนเป็น พ.ศ. 2 หลัก', () => { expect(monthLabel('2026-11')).toBe('พ.ย. 69'); });
+  it('ข้อมูลเพี้ยน (จากไฟล์สำรอง) ไม่ทำให้ล่ม', () => {
+    const junk = [null, 5, 'x', { month: 7, drugs: 'warfarin', triggers: { a: 1 } }, { month: '2026-11', drugs: [1, null, 'Aspirin'], triggers: 'inr' }, { month: 'bad' }] as unknown as AdrSum[];
+    const d = buildDashboard(junk, 0, now);
+    expect(d.n).toBe(3); expect(d.topDrugs.map((t) => t.label)).toEqual(['Aspirin']);
+    expect(() => buildDashboard(junk, 6, now)).not.toThrow();
+    expect(() => buildDashboard(undefined as unknown as AdrSum[], 6, now)).not.toThrow();
+  });
 });

@@ -52,3 +52,5 @@ export function paginate<T>(rows: T[], page: number, size = PAGE_SIZE) {
   const p = Math.min(Math.max(1, page), pages);
   return { pages, page: p, items: rows.slice((p - 1) * size, p * size) };
 }
+
+export { normalizeCases } from '../storage/normalize';

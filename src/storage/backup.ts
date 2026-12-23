@@ -27,10 +27,11 @@ export function importBackup(store: Store, d: any): ImportResult {
   d = { ...d, cases: objs(d.cases), cqi: objs(d.cqi), info: objs(d.info), intensive: objs(d.intensive), workload: objs(d.workload), ptc: Array.isArray(d.ptc) ? d.ptc.filter((x: any) => typeof x === 'string') : [] };
 
   const cur = store.getJson<any[]>('adrCases.v1', []).slice();
-  const ids = new Set(cur.map((c) => c.id + '|' + c.label));
-  d.cases.forEach((c: any) => { const k = c.id + '|' + c.label; if (!ids.has(k)) { cur.push(c); ids.add(k); res.cases++; } });
+  // เคสที่แก้ไขแล้วได้ id ใหม่แต่ cid คงเดิม: เทียบ cid ด้วย ไม่เช่นนั้นนำเข้าไฟล์เก่าจะได้เคสเดิมฉบับเก่ากลับมาซ้ำ
+  const ids = new Set(cur.map((c) => c.id + '|' + c.label)), cids0 = new Set(cur.map((c) => String(c.cid ?? c.id)));
+  d.cases.forEach((c: any) => { const k = c.id + '|' + c.label, cid = String(c.cid ?? c.id); if (!ids.has(k) && !cids0.has(cid)) { cur.push(c); ids.add(k); cids0.add(cid); res.cases++; } });
   cur.sort((a, b) => String(b.saved).localeCompare(String(a.saved)));
-  store.setJson('adrCases.v1', cur.slice(0, 3000));
+  store.setJson('adrCases.v1', cur);      // ไม่จำกัดจำนวน: เดิมตัดส่วนเกินทิ้งเงียบ ๆ (ข้อจำกัดของ localStorage ที่ไม่ใช้แล้ว)
 
   const cq = store.getJson<any[]>('adrCqi.v1', []).slice();
   const cids = new Set(cq.map((x) => x.id));

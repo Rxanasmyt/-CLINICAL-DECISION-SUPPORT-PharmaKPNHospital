@@ -1,6 +1,8 @@
 // รายการเคสที่บันทึกไว้ (แยกจากฟอร์ม): ค้นหา HN/ชื่อ/ยา · กรองไตรมาสและงานค้าง · แบ่งหน้า · ลบแบบยืนยัน + เลิกทำ
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { Modal } from './dialog';
+import { toast } from './feedback';
+import { Icon } from './Icon';
 import { FLAGS, filterRows, paginate, toRow, type Flag } from './caseView';
 import type { TodoItem } from './todos';
 import { hashHn } from '../storage/pdpa';
@@ -12,8 +14,7 @@ interface Props { cases: any[]; initialFlag?: Flag; open: boolean; close: () => 
 export function CaseListModal({ cases, initialFlag = 'all', open, close, onOpen, onDelete, onRestore }: Props) {
   const [q, setQ] = useState(''); const [quarter, setQuarter] = useState(''); const [flag, setFlag] = useState<Flag>('all');
   const [page, setPage] = useState(1); const [confirm, setConfirm] = useState<string | null>(null);
-  const [undo, setUndo] = useState<any | null>(null); const [hnHash, setHnHash] = useState('');
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [hnHash, setHnHash] = useState('');
   const [dupIds, setDupIds] = useState<Set<string>>(new Set());
   useEffect(() => {
     let live = true;
@@ -35,33 +36,29 @@ export function CaseListModal({ cases, initialFlag = 'all', open, close, onOpen,
   }, [q]);
   useEffect(() => { setPage(1); }, [q, quarter, flag, hnHash]);
   useEffect(() => { if (open) { setFlag(initialFlag); setQ(''); setQuarter(''); } }, [open, initialFlag]);
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
   if (!open) return null;
 
   const list = filterRows(rows, { q, hnHash, quarter, flag });
   const pg = paginate(list, page);
   const del = (r: ReturnType<typeof toRow>) => {
-    setConfirm(null); onDelete(r.raw); setUndo(r.raw);
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setUndo(null), 8000);
+    setConfirm(null); onDelete(r.raw);
+    toast('ลบเคสแล้ว', { ms: 8000, action: { label: 'เลิกทำ', run: () => onRestore(r.raw) } });
   };
-  return createPortal(
-    <div className="modal" data-print="hide" onClick={close}>
-      <div className="card caselist" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="รายการเคสที่บันทึกไว้">
+  return (
+    <Modal label="รายการเคสที่บันทึกไว้" close={close} className="caselist" wide>
         <div className="clhead"><h2>เคสที่บันทึกไว้ · {cases.length} เคส</h2><button type="button" onClick={close}>ปิด</button></div>
-        <input id="case-search" className="clsearch" type="search" placeholder="ค้นหา HN · ชื่อ · ยาที่สงสัย · อาการ" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
+        <input id="case-search" className="clsearch" type="search" placeholder="ค้นหา HN · ชื่อ · ยาที่สงสัย · อาการ" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" data-autofocus />
         <div className="clfilters">
           <select id="case-quarter" value={quarter} onChange={(e) => setQuarter(e.target.value)} aria-label="ไตรมาส">
             <option value="">ทุกไตรมาส</option>{quarters.map((x) => <option key={x} value={x}>{x}</option>)}
           </select>
           {FLAGS.map(([k, l]) => <button key={k} type="button" className={flag === k ? 'on' : ''} onClick={() => setFlag(k)}>{l}</button>)}
         </div>
-        {undo && <div className="clundo" role="status">ลบเคสแล้ว <button type="button" onClick={() => { onRestore(undo); setUndo(null); }}>เลิกทำ</button></div>}
         <div className="clrows">
           {pg.items.length === 0 && <p className="muted">{cases.length === 0 ? 'ยังไม่มีเคสที่บันทึกไว้ — กรอกฟอร์มแล้วกด "บันทึกเคส"' : 'ไม่พบเคสที่ตรงกับเงื่อนไข'}</p>}
           {pg.items.map((r) => (
             <div key={r.key} className="clrow">
-              <button type="button" className="clmain" onClick={() => { onOpen(r.raw); close(); }}>
+              <button type="button" className="clmain" onClick={() => onOpen(r.raw)}>
                 <b>{r.title}</b>
                 <span>{r.date} · {r.drugs}</span>
                 <span>{r.assess}</span>
@@ -80,8 +77,7 @@ export function CaseListModal({ cases, initialFlag = 'all', open, close, onOpen,
             <button type="button" disabled={pg.page >= pg.pages} onClick={() => setPage(pg.page + 1)}>ถัดไป</button>
           </div>
         )}
-      </div>
-    </div>, document.body);
+    </Modal>);
 }
 
 /** ปุ่มแทนรายการเคสในแผงฟอร์ม + เคสล่าสุด 3 รายการ */
@@ -101,7 +97,6 @@ export function CaseShelf({ cases, open, onOpen }: { cases: any[]; open: () => v
 
 /** งานค้างวันนี้ (หน้าแรก) — กดที่รายการเพื่อไปยังเคส/ทะเบียนที่เกี่ยวข้อง */
 export function TodoBoard({ todos, openCases, openIntensive }: { todos: TodoItem[]; openCases: (f: Flag) => void; openIntensive: () => void }) {
-  const tone = { red: ['#FBEAE8', '#B3261E'], amber: ['#FBF1DE', '#A66A00'], blue: ['#E4EEF7', '#2F6DA8'] } as const;
   return (
     <section className="todoboard" data-print="hide" aria-label="งานค้างวันนี้">
       <div className="tdhead"><h2>งานค้างวันนี้</h2><span>{todos.length ? `${todos.reduce((n, t) => n + t.count, 0)} รายการที่ต้องติดตาม` : 'ไม่มีงานค้าง'}</span></div>
@@ -110,10 +105,10 @@ export function TodoBoard({ todos, openCases, openIntensive }: { todos: TodoItem
         : (
           <div className="tdgrid">
             {todos.map((t) => (
-              <button key={t.kind} type="button" className="tdcard" style={{ background: tone[t.tone][0], borderColor: tone[t.tone][1] + '55' }}
-                onClick={() => (t.flag ? openCases(t.flag) : openIntensive())}>
-                <b style={{ color: tone[t.tone][1] }}>{t.count}</b>
+              <button key={t.kind} type="button" className={'tdcard t-' + t.tone} onClick={() => (t.flag ? openCases(t.flag) : openIntensive())}>
+                <b>{t.count}</b>
                 <span><strong>{t.title}</strong><em>{t.examples.join(' · ')}{t.count > t.examples.length ? ` และอีก ${t.count - t.examples.length}` : ''}</em></span>
+                <Icon n="arrow" size={18} />
               </button>
             ))}
           </div>

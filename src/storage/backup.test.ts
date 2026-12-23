@@ -22,4 +22,12 @@ describe('นำเข้าไฟล์สำรองที่รูปแบ�
     for (const bad of [null, [], {}, { kind: 'adr-registry' }, { kind: 'x', cases: [] }]) expect(() => importBackup(s, bad)).toThrow(BackupFormatError);
     expect(s.getJson<any[]>('adrCases.v1', []).length).toBe(0);
   });
+  it('นำเข้าไฟล์เก่าหลังแก้เคสแล้ว → ไม่ได้ฉบับเก่ากลับมาซ้ำ · เคสเกิน 3,000 ไม่ถูกตัดทิ้ง', async () => {
+    const s = await fresh();
+    s.setJson('adrCases.v1', [{ id: 99, cid: '1', label: 'ก (แก้แล้ว)', saved: '2026-02-02' }]);
+    expect(importBackup(s, { kind: 'adr-registry', cases: [{ id: 1, label: 'ก', saved: '2026-01-01' }] }).cases).toBe(0);
+    const many = Array.from({ length: 3500 }, (_, i) => ({ id: 1000 + i, label: 'c' + i, saved: '2026-01-01' }));
+    expect(importBackup(s, { kind: 'adr-registry', cases: many }).cases).toBe(3500);
+    expect(s.getJson<any[]>('adrCases.v1', []).length).toBe(3501);
+  });
 });
